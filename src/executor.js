@@ -411,7 +411,7 @@ class Executor {
                 items: node.children,
             };
         } else if (node.type === STRUCTURE_TYPE.LIST_ACCESS) {
-            let left = await this.executeNode(node.left);
+            let left = await this.executeNode(node.left, context);
 
             if (left.type === VALUE_TYPE.VARIABLE) {
                 left = this.findInContext(context, left.value);
@@ -421,12 +421,12 @@ class Executor {
                 throw new Error(`LIST_ACCESS expects a LIST`);
             }
 
-            const index = await this.executeNode(node.index);
+            const index = await this.executeNode(node.index, context);
             if (index.type !== VALUE_TYPE.NUMBER) {
                 throw new Error(`LIST_ACCESS index expects a NUMBER`);
             }
 
-            return left.items[index.value];
+            return this.executeNode(left.items[index.value], context);
         } else {
             throw new Error(`Unknown node type: ${node.type}`);
         }

@@ -793,6 +793,25 @@ describe('Executor', () => {
 
                 expect(executor.getTopLevelContext().variables.bar).toEqual({ type: VALUE_TYPE.NUMBER, value: 1});
             });
+
+            it('should handle a nested list accessor', async () => {
+                const code = [
+                    createFunction('foo', [], [
+                        returnFn({ type: STRUCTURE_TYPE.LIST, children: [
+                            { type: STRUCTURE_TYPE.LIST, children: [
+                                number(5),
+                            ]},
+                        ]}),
+                    ]),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST_ACCESS, left: { type: STRUCTURE_TYPE.LIST_ACCESS, left: callFunction(variable('foo'), []), index: number(0) }, index: number(0) }),
+                ];
+
+                const executor = new Executor(code);
+
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.bar).toEqual({ type: VALUE_TYPE.NUMBER, value: 5});
+            });
         })
     });
 
