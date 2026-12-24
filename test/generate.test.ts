@@ -1,17 +1,25 @@
-const { MATH_OPERATOR } = require("../src");
-const { overrideLang, generate } = require("../src/generate");
-const Generator = require("../src/generators/generator");
-const { math, number, assign } = require("../src/helpers");
-const { vol } = require("memfs");
+import { MATH_OPERATOR } from "../src";
+import { overrideLang, generate } from "../src/generate";
+import { Generator, GeneratorContext } from "../src/generators/generator";
+import { math, number, assign } from "../src/helpers";
+import { vol } from "memfs";
+import { vi } from 'vitest';
+import { Statement } from "../src/types";
 
-jest.mock("fs", () => require("memfs").fs);
+vi.mock("fs", async () => {
+  const memfs = await vi.importActual<typeof import('memfs')>('memfs');
+  return {
+    default: memfs.fs,
+    ...memfs.fs,
+  }
+});
 
 class MockGenerator extends Generator {
-  static generate(code, globalContext) {
+  static generate(code: Statement[], globalContext: GeneratorContext) {
     return `stub code ${globalContext.foo ?? ''}`;
   }
 
-  static getFile(file) {
+  static getFile(file: string) {
     return `${file}.stub`;
   }
 }
@@ -26,8 +34,8 @@ describe('generate', () => {
   });
 
   it('should throw on invalid lang', async () => {
-    expect(async () => {
-      await generate('badlang');
+    await expect(async () => {
+      await generate('badlang', [], {}, 'out');
     }).rejects.toThrow('Unknown generator language badlang');
   });
 

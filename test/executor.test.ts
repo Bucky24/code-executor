@@ -1,6 +1,17 @@
-const { Executor } = require("../src/executor");
-const { number, callFunction, conditional, comparison, variable, createFunction, assign, math, returnFn, cls } = require("../src/helpers");
-const { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR } = require("../src/types");
+import { Executor } from "../src/executor";
+import {
+    number,
+    callFunction,
+    conditional,
+    comparison,
+    variable,
+    createFunction,
+    assign,
+    math,
+    returnFn,
+    cls,
+ } from "../src/helpers";
+import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Context } from "../src/types";
 
 describe('Executor', () => {
     describe('execute', () => {
@@ -50,7 +61,7 @@ describe('Executor', () => {
             const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] };
             const executor = new Executor(code);
 
-            expect(async () => await executor.execute()).rejects.toThrow("Variable foo not found");
+            await expect(async () => await executor.execute()).rejects.toThrow("Variable foo not found");
         });
 
         it('should fail to call a function that is not a function', async () => {
@@ -60,14 +71,14 @@ describe('Executor', () => {
             ];
             const executor = new Executor(code);
 
-            expect(async () => await executor.execute()).rejects.toThrow("foo is not a function");
+            await expect(async () => await executor.execute()).rejects.toThrow("foo is not a function");
         });
 
         it('should pass arguments to the function', async () => {
             const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [ number(1) ] };
             let args = null;
             let calledContext = null;
-            const context = Executor.createContext({}, { foo: (arg, context) => {
+            const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
                 args = arg;
                 calledContext = context;
             }});
@@ -84,8 +95,8 @@ describe('Executor', () => {
 
         it('should handle return value of raw function', async() => {
             const code = assign('blar', callFunction(variable('foo'), []));
-            let calledContext = null;
-            const context = Executor.createContext({}, { foo: (arg, context) => {
+            let calledContext: Context | null = null;
+            const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
                 calledContext = context;
                 return {
                     type: VALUE_TYPE.NUMBER,
@@ -96,7 +107,7 @@ describe('Executor', () => {
 
             await executor.execute();
 
-            expect(calledContext.variables).toEqual({
+            expect((calledContext as unknown as Context).variables).toEqual({
                 blar: {
                     type: VALUE_TYPE.NUMBER,
                     value: 6,
@@ -240,7 +251,7 @@ describe('Executor', () => {
                 ];
                 const executor = new Executor(code);
 
-                result = await executor.execute();
+                const result = await executor.execute();
 
                 expect(result).toEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
             });
@@ -708,7 +719,7 @@ describe('Executor', () => {
                 ];
                 const executor = new Executor(code);
 
-                expect(async () => await executor.execute()).rejects.toThrow("Invalid path: bar");
+                await expect(async () => await executor.execute()).rejects.toThrow("Invalid path: bar");
             });
 
             it('should nest more than one level', async () => {
@@ -726,7 +737,7 @@ describe('Executor', () => {
             it('should call a function as part of a path', async () => {
                 const code = [
                     assign('foo', number(3)),
-                    assign('myvar', { type: STRUCTURE_TYPE.OBJECT, properties: { foo: { type: STRUCTURE_TYPE.OBJECT, properties: { bar: createFunction(null, [], [assign('foo', number(4))]) } } }}),
+                    assign('myvar', { type: STRUCTURE_TYPE.OBJECT, properties: { foo: { type: STRUCTURE_TYPE.OBJECT, properties: { bar: createFunction(undefined, [], [assign('foo', number(4))]) } } }}),
                     callFunction({ type: STRUCTURE_TYPE.PATH, path: ['foo', 'bar'], left: variable('myvar')}, []),
                 ];
                 const executor = new Executor(code);
@@ -819,7 +830,7 @@ describe('Executor', () => {
         it('should return expected data for a bool', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.BOOLEAN, value: true });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.BOOLEAN, value: true });
 
             expect(result).toBe(true);
         });
@@ -827,7 +838,7 @@ describe('Executor', () => {
         it('should return expected data for a number', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.NUMBER, value: 7 });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.NUMBER, value: 7 });
 
             expect(result).toBe(7);
         });
@@ -835,7 +846,7 @@ describe('Executor', () => {
         it('should return expected data for a string', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.STRING, value: "hi" });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.STRING, value: "hi" });
 
             expect(result).toBe("hi");
         });
@@ -843,7 +854,7 @@ describe('Executor', () => {
         it('should return expected data for a null', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.NULL });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.NULL });
 
             expect(result).toBe(null);
         });
@@ -851,7 +862,7 @@ describe('Executor', () => {
         it('should return expected data for a function', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.FUNCTION });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.FUNCTION });
 
             expect(result).toBe("__FUNCTION__");
         });
@@ -859,7 +870,7 @@ describe('Executor', () => {
         it('should return expected data for an object', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.OBJECT });
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.OBJECT, value: {} });
 
             expect(result).toBe("__OBJECT__");
         });
@@ -867,7 +878,7 @@ describe('Executor', () => {
         it('should return nested data for a return value', async () => {
             const executor = new Executor([]);
             
-            const result = executor.getValueFor({}, { type: VALUE_TYPE.RETURN_VALUE, value: { type: VALUE_TYPE.OBJECT }});
+            const result = executor.getValueFor({ variables: {} }, { type: VALUE_TYPE.RETURN_VALUE, value: { type: VALUE_TYPE.OBJECT, value: {} }});
 
             expect(result).toBe("__OBJECT__");
         });

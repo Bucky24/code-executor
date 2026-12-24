@@ -1,8 +1,12 @@
-const { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR } = require("./types");
-const { validate } = require("./validator");
+import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Statement, Context, ContextVariables, CompiledFunctionValue, NoopStatement, Value, PathStatement, VariableStatement, ClassValue } from "./types";
+import { getValueAsBoolean } from "./utils";
+import { validate } from "./validator";
 
-class Executor {
-    constructor(code, globalContext = {}) {
+export class Executor {
+    private context: Context;
+    private code: Statement[] | Statement;
+
+    constructor(code: Statement[] | Statement, globalContext: Context = { variables: {} }) {
         this.context = {
             variables: {},
             parent: globalContext,
@@ -11,19 +15,22 @@ class Executor {
         this.code = code;
     }
 
-    static createContext(variables, functions) {
-        const newVariables = {};
+    static createContext(variables: Record<string, unknown>, functions: Record<string, Function>): Context {
+        const newVariables: ContextVariables = {};
         for (const key in variables) {
-            let type = null;
             if (typeof variables[key] === 'string') {
-                type = VALUE_TYPE.STRING;
+                newVariables[key] = {
+                    type: VALUE_TYPE.STRING,
+                    value: variables[key] as string,
+                };
             } else if (typeof variables[key] === 'number') {
-                type = VALUE_TYPE.NUMBER;
+                newVariables[key] = {
+                    type: VALUE_TYPE.NUMBER,
+                    value: variables[key] as number,
+                };
+            } else {
+                throw new Error(`Invalid type for variable ${typeof variables[key]}`);
             }
-            newVariables[variable.name] = {
-                type,
-                value: variables[key],
-            };
         }
 
         for (const name in functions) {
@@ -46,14 +53,14 @@ class Executor {
             if (node.type === STRUCTURE_TYPE.FUNCTION) {
                 const functionName = node.name;
 
-                const funcData = {
+                const funcData: CompiledFunctionValue = {
                     type: VALUE_TYPE.FUNCTION,
                     parameters: node.parameters,
                     children: node.children,
                     context: this.context,
                 };
 
-                if (!node.name) {
+                if (!functionName) {
                     return funcData;
                 }
 
@@ -62,7 +69,7 @@ class Executor {
                     name: functionName,
                 };
                 // don't process this again during further loops
-                node.type = STRUCTURE_TYPE.NOOP;
+                (node as unknown as NoopStatement).type = STRUCTURE_TYPE.NOOP;
             }
         }
         for (const node of executeCode) {
@@ -71,8 +78,9 @@ class Executor {
         return result;
     }
 
-    async executeNode(node, context) {
-        if (node.type === STRUCTURE_TYPE.ASSIGNMENT) {
+    async executeNode(node: Statement, context: Context): Promise<Value> {
+        const type = node.type;
+        if (type === STRUCTURE_TYPE.ASSIGNMENT) {
             let value = await this.executeNode(node.right, context);
             const left = await this.executeNode(node.left, context);
 
@@ -83,38 +91,40 @@ class Executor {
             if (left.type === VALUE_TYPE.VARIABLE) {
                 try {
                     const existing = this.findInContext(context, left.value);
-                    existing.type = value.type;
-                    existing.value = value.value;
+                    // copy all the properties of our new value to the existing value that belongs to this variable
+                    Object.assign(existing, value);
                 } catch(e) {
                     context.variables[left.value] = value;
                 }
             } else {
-                throw new Ecrror(`Invalid left hand of assignment: ${left.type}`);
+                throw new Error(`Invalid left hand of assignment: ${left.type}`);
             }
-            return;
-        } else if (node.type === STRUCTURE_TYPE.VARIABLE) {
+            return { type: VALUE_TYPE.NULL };
+        } else if (type === STRUCTURE_TYPE.VARIABLE) {
             return {
                 type: VALUE_TYPE.VARIABLE,
                 value: node.name,
             };
-        } else if (node.type === STRUCTURE_TYPE.NUMBER) {
+        } else if (type === STRUCTURE_TYPE.NUMBER) {
             return {
                 type: VALUE_TYPE.NUMBER,
                 value: node.value,
             };
-        } else if (node.type === STRUCTURE_TYPE.STRING) {
+        } else if (type === STRUCTURE_TYPE.STRING) {
             return {
                 type: VALUE_TYPE.STRING,
                 value: node.value,
             };
-        } else if (node.type === STRUCTURE_TYPE.FUNCTION_CALL) {
+        } else if (type === STRUCTURE_TYPE.FUNCTION_CALL) {
             let funcData = await this.executeNode(node.name, context);
             let name;
             if (funcData.type === VALUE_TYPE.VARIABLE) {
                 name = funcData.value;
                 funcData = this.findInContext(context, funcData.value);
             } else {
-                name = node.name.left.name + "." + node.name.path.join(".")
+                // TODO: this is fragile, figure out why we do this and see about fixing it. this might just be debug.
+                const pathNode = (node.name as PathStatement);
+                name = (pathNode.left as VariableStatement).name + "." + pathNode.path.join(".")
             }
 
             if (funcData.type !== VALUE_TYPE.FUNCTION) {
@@ -126,12 +136,13 @@ class Executor {
                 functionArguments.push(await this.executeNode(arg, context));
             }
             let result = null;
-            if (funcData.rawFn) {
+            if ("rawFn" in funcData && funcData.rawFn) {
                 result = await funcData.rawFn([...functionArguments], context);
             } else {
-                const paramData = {};
-                for (let i = 0; i < funcData.parameters.length; i++) {
-                    const paramName = await this.executeNode(funcData.parameters[i], context);
+                const compiledFuncData = funcData as CompiledFunctionValue;
+                const paramData: Record<string, Value> = {};
+                for (let i = 0; i < compiledFuncData.parameters.length; i++) {
+                    const paramName = await this.executeNode(compiledFuncData.parameters[i], context);
                     if (paramName.type !== VALUE_TYPE.VARIABLE) {
                         throw new Error(`Invalid parameter name type: ${paramName.type}`);
                     }
@@ -145,7 +156,7 @@ class Executor {
                         ...paramData,
                     },
                 };
-                for (const child of funcData.children) {
+                for (const child of compiledFuncData.children) {
                     const childResult = await this.executeNode(child, childContext);
                     if (childResult?.type === VALUE_TYPE.RETURN_VALUE) {
                         // we actually want to return the return value here, not the actual result
@@ -164,20 +175,13 @@ class Executor {
             }
 
             return result;
-        } else if (node.type === STRUCTURE_TYPE.COMPARISON) {
+        } else if (type === STRUCTURE_TYPE.COMPARISON) {
             const left = await this.executeNode(node.left, context);
             const right = await this.executeNode(node.right, context);
             const operator = node.operator;
 
-            let leftValue = left.value; 
-            let rightValue = right.value;
-
-            if (left.type === VALUE_TYPE.VARIABLE) {
-                leftValue = this.findInContext(context, left.value).value;
-            }
-            if (right.type === VALUE_TYPE.VARIABLE) {
-                rightValue = this.findInContext(context, right.value).value;
-            }
+            const leftValue = this.getValueFor(context, left);
+            const rightValue = this.getValueFor(context, right);
 
             let result = false;
             if (operator === COMPARISON_OPERATOR.EQUAL) {
@@ -185,12 +189,24 @@ class Executor {
             } else if (operator === COMPARISON_OPERATOR.NOT_EQUAL) {
                 result = leftValue !== rightValue;
             } else if (operator === COMPARISON_OPERATOR.GREATER_THAN) {
+                if (leftValue === null || rightValue === null) {
+                    throw new Error(`Cannot do greater than comparison on null`);
+                }
                 result = leftValue > rightValue;
             } else if (operator === COMPARISON_OPERATOR.LESS_THAN) {
+                if (leftValue === null || rightValue === null) {
+                    throw new Error(`Cannot do less than comparison on null`);
+                }
                 result = leftValue < rightValue;
             } else if (operator === COMPARISON_OPERATOR.GREATER_THAN_OR_EQUAL) {
+                if (leftValue === null || rightValue === null) {
+                    throw new Error(`Cannot do greater than or equal comparison on null`);
+                }
                 result = leftValue >= rightValue;
             } else if (operator === COMPARISON_OPERATOR.LESS_THAN_OR_EQUAL) {
+                if (leftValue === null || rightValue === null) {
+                    throw new Error(`Cannot do less than or equal comparison on null`);
+                }
                 result = leftValue <= rightValue;
             }
 
@@ -198,9 +214,10 @@ class Executor {
                 type: VALUE_TYPE.BOOLEAN,
                 value: result,
             };
-        } else if (node.type === STRUCTURE_TYPE.CONDITIONAL) {
+        } else if (type === STRUCTURE_TYPE.CONDITIONAL) {
             const condition = await this.executeNode(node.condition, context);
-            if (condition.value) {
+            const valid = getValueAsBoolean(condition);
+            if (valid) {
                 const childContext = {
                     parent: context,
                     variables: {},
@@ -220,14 +237,14 @@ class Executor {
                 type: VALUE_TYPE.BOOLEAN,
                 value: false,
             };
-        } else if (node.type === STRUCTURE_TYPE.CONDITIONAL_GROUP) {
+        } else if (type === STRUCTURE_TYPE.CONDITIONAL_GROUP) {
             for (const child of node.children) {
                 const result = await this.executeNode(child, context);
                 if (result.type === VALUE_TYPE.RETURN_VALUE) {
                     // immediately quit the group
                     return result;
                 }
-                if (result.value) {
+                if (getValueAsBoolean(result)) {
                     // found one that matched
                     break;
                 }
@@ -236,7 +253,7 @@ class Executor {
             if (node.finally) {
                 await this.executeNode(node.finally, context);
             }
-        } else if (node.type === STRUCTURE_TYPE.FUNCTION) {
+        } else if (type === STRUCTURE_TYPE.FUNCTION) {
             const functionName = node.name;
 
             const funcData = {
@@ -246,7 +263,7 @@ class Executor {
                 context,
             };
 
-            if (!node.name) {
+            if (!functionName) {
                 return funcData;
             }
 
@@ -254,7 +271,9 @@ class Executor {
                 ...funcData,
                 name: functionName,
             };
-        } else if (node.type === STRUCTURE_TYPE.BLOCK) {
+
+            return funcData;
+        } else if (type === STRUCTURE_TYPE.BLOCK) {
             const childContext = {
                 parent: context,
                 variables: {},
@@ -265,7 +284,7 @@ class Executor {
                     return result;
                 }
             }
-        } else if (node.type === STRUCTURE_TYPE.LOOP) {
+        } else if (type === STRUCTURE_TYPE.LOOP) {
             const childContext = {
                 parent: context,
                 variables: {},
@@ -277,7 +296,7 @@ class Executor {
 
             while (true) {
                 const result = await this.executeNode(node.condition, childContext);
-                if (!result.value) {
+                if (!getValueAsBoolean(result)) {
                     break;
                 }
 
@@ -292,19 +311,22 @@ class Executor {
                     await this.executeNode(node.post, childContext);
                 }
             }
-        } else if (node.type === STRUCTURE_TYPE.MATH) {
+        } else if (type === STRUCTURE_TYPE.MATH) {
             const left = await this.executeNode(node.left, context);
             const right = await this.executeNode(node.right, context);
             const operator = node.operator;
 
-            let leftValue = left.value;
-            let rightValue = right.value;
+            const leftValue = this.getValueFor(context, left);
+            const rightValue = this.getValueFor(context, right);
 
-            if (left.type === VALUE_TYPE.VARIABLE) {
-                leftValue = this.findInContext(context, left.value).value;
+            if (leftValue === null || rightValue === null) {
+                throw new Error(`Cannot perform math on null value`);
             }
-            if (right.type === VALUE_TYPE.VARIABLE) {
-                rightValue = this.findInContext(context, right.value).value;
+            if (typeof leftValue === "string" || typeof rightValue === "string") {
+                throw new Error(`Cannot perform math on string value`);
+            }
+            if (typeof leftValue === "boolean" || typeof rightValue === "boolean") {
+                throw new Error(`Cannot perform math on bool value`);
             }
 
             let result = null;
@@ -318,14 +340,16 @@ class Executor {
                 result = leftValue / rightValue;
             } else if (operator === MATH_OPERATOR.MODULO) {
                 result = leftValue % rightValue;
+            } else {
+                throw new Error(`Unknown math operator ${operator as string}`);
             }
 
             return {
                 type: VALUE_TYPE.NUMBER,
                 value: result,
             };
-        } else if (node.type === STRUCTURE_TYPE.OBJECT) {
-            const result = {};
+        } else if (type === STRUCTURE_TYPE.OBJECT) {
+            const result: Record<string, Value> = {};
             for (const property in node.properties) {
                 result[property] = await this.executeNode(node.properties[property], context);
             }
@@ -333,7 +357,7 @@ class Executor {
                 type: VALUE_TYPE.OBJECT,
                 value: result,
             };
-        } else if (node.type === STRUCTURE_TYPE.PATH) {
+        } else if (type === STRUCTURE_TYPE.PATH) {
             const left = await this.executeNode(node.left, context);
             let current = left;
 
@@ -343,7 +367,7 @@ class Executor {
 
             const path = [...node.path];
             while (path.length > 0) {
-                const key = path.shift();
+                const key = path.shift() as string;
                 if (current.type === VALUE_TYPE.OBJECT) {
                     if (current.value[key]) {
                         current = current.value[key];
@@ -361,10 +385,10 @@ class Executor {
                 }
             }
             return current;
-        } else if (node.type === STRUCTURE_TYPE.NOOP) {
+        } else if (type === STRUCTURE_TYPE.NOOP) {
             // nothing, noop
-        } else if (node.type === STRUCTURE_TYPE.RETURN) {
-            let value = null;
+        } else if (type === STRUCTURE_TYPE.RETURN) {
+            let value: Value = { type: VALUE_TYPE.NULL };
             if (node.children.length > 0) {
                 value = await this.executeNode(node.children[0], context);
             }
@@ -372,21 +396,27 @@ class Executor {
             return {
                 type: VALUE_TYPE.RETURN_VALUE,
                 value: value,
-            };l
-        } else if (node.type === STRUCTURE_TYPE.CLASS) {
+            };
+        } else if (type === STRUCTURE_TYPE.CLASS) {
             const className = node.name;
 
-            const data = {
+            const data: ClassValue = {
                 type: VALUE_TYPE.CLASS,
                 context,
                 functions: {},
+                name: className,
             };
 
             // find all our functions
-            const process = (children) => {
+            const process = async (children: Statement[]) => {
                 for (const child of children) {
                     if (child.type === STRUCTURE_TYPE.FUNCTION) {
-                        data.functions[child.name] = child;
+                        const resultFunction = await this.executeNode(child, context) as CompiledFunctionValue;
+                        const name = child.name;
+                        if (!name) {
+                            throw new Error(`All functions inside of classes must have a name`);
+                        }
+                        data.functions[name] = resultFunction;
                     } else if (child.type === STRUCTURE_TYPE.BLOCK) {
                         process(child.children);
                     } else {
@@ -395,22 +425,23 @@ class Executor {
                 }
             }
 
-            process(node.children);
+            await process(node.children);
 
-            context.variables[className] = {
-                ...data,
-                name: className,
-            };
-        } else if (node.type === STRUCTURE_TYPE.COMMENT) {
+            context.variables[className] = data;
+        } else if (type === STRUCTURE_TYPE.COMMENT) {
             // no-op
-        } else if (node.type === STRUCTURE_TYPE.RAW) {
+        } else if (type === STRUCTURE_TYPE.RAW) {
             throw new Error(`Executor cannot handle RAW nodes`);
-        } else if (node.type === STRUCTURE_TYPE.LIST) {
+        } else if (type === STRUCTURE_TYPE.LIST) {
+            const items: Value[] = [];
+            for (const child of node.children) {
+                items.push(await this.executeNode(child, context));
+            }
             return {
                 type: VALUE_TYPE.LIST,
-                items: node.children,
+                items,
             };
-        } else if (node.type === STRUCTURE_TYPE.LIST_ACCESS) {
+        } else if (type === STRUCTURE_TYPE.LIST_ACCESS) {
             let left = await this.executeNode(node.left, context);
 
             if (left.type === VALUE_TYPE.VARIABLE) {
@@ -426,9 +457,9 @@ class Executor {
                 throw new Error(`LIST_ACCESS index expects a NUMBER`);
             }
 
-            return this.executeNode(left.items[index.value], context);
+            return left.items[index.value];
         } else {
-            throw new Error(`Unknown node type: ${node.type}`);
+            throw new Error(`Unknown node type: ${type as string}`);
         }
 
         return {
@@ -436,7 +467,7 @@ class Executor {
         };
     }
 
-    findInContext(context, variable) {
+    findInContext(context: Context, variable: string): Value {
         if (context.variables?.[variable]) {
             return context.variables[variable];
         } else if (context.parent) {
@@ -450,7 +481,7 @@ class Executor {
         return this.context;
     }
 
-    getValueFor(context, variable) {
+    getValueFor(context: Context, variable: Value): string | number | boolean | null {
         switch (variable.type) {
             case VALUE_TYPE.BOOLEAN:
             case VALUE_TYPE.NUMBER:

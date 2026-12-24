@@ -1,4 +1,4 @@
-function Tokenize(code, splitTokens) {
+export function Tokenize(code: string, splitTokens: string[]) {
     let buffer = '';
     const tokens = [];
     for (const char of code) {
@@ -19,7 +19,3 @@ function Tokenize(code, splitTokens) {
 
     return tokens;
 }
-
-module.exports = {
-    Tokenize,
-};

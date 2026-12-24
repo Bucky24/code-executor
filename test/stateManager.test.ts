@@ -1,11 +1,11 @@
-const { StateManager } = require("../src/stateManager");
-const { STRUCTURE_TYPE } = require("../src/types");
+import { InternalStatement, ManagerContext, StateManager } from "../src/stateManager";
+import { STRUCTURE_TYPE } from "../src/types";
 
 describe('StateManager', () => {
   describe('processCode', () => {
     it('should correctly call the default state', async () => {
       class Start {
-        static processToken(token, context, manager) {
+        static processToken(token: string, context: ManagerContext, manager: StateManager) {
           manager.setState('stub', {
             stub: 'start_stub',
           });
@@ -13,7 +13,7 @@ describe('StateManager', () => {
         }
       }
       class Stub {
-        static processInternal(statement) {
+        static processInternal(statement: InternalStatement) {
           return {
             type: STRUCTURE_TYPE.BLOCK,
             children: [],
@@ -38,7 +38,7 @@ describe('StateManager', () => {
 
     it('should error if current state does not handle token', async () => {
       class Start {
-        static processToken(token, context, manager) {
+        static processToken(token: string, context: ManagerContext, manager: StateManager) {
           // nothing
         }
       }
@@ -53,7 +53,7 @@ describe('StateManager', () => {
 
     it('should fail if function is provided', async () => {
       class Start {
-        static processToken(token, context, manager) {
+        static processToken(token: string, context: ManagerContext, manager: StateManager) {
           manager.setState('stub', {
             stub: 'start_stub',
           });
@@ -64,7 +64,7 @@ describe('StateManager', () => {
 
       manager.registerLanguage('lang', {
         start: Start,
-        stub: function() {},
+        stub: (() => {}) as unknown as typeof StateManager,
       }, {}, 'start', []);
       manager.setCurrentLanguage('lang');
 
@@ -75,7 +75,7 @@ describe('StateManager', () => {
   describe('generate', () => {
     it('should provide expected output', async () => {
       class Start {
-        static processToken(token, context, manager) {
+        static processToken(token: string, context: ManagerContext, manager: StateManager) {
           manager.setState('stub', {
             stub: token,
           });
@@ -83,14 +83,14 @@ describe('StateManager', () => {
         }
       }
       class StubClass {
-        static processInternal(statement, manager) {
+        static processInternal(statement: InternalStatement, manager: StateManager) {
           return {
             type: STRUCTURE_TYPE.BLOCK,
             children: [],
           };
         }
 
-        static generateInternal(statement, manager) {
+        static generateInternal(statement: InternalStatement, manager: StateManager) {
           return `stub_${statement.stub}`;
         }
       }
@@ -99,7 +99,7 @@ describe('StateManager', () => {
         start: Start,
         stub: StubClass,
       }, {
-        [STRUCTURE_TYPE.BLOCK]: (statement, manager) => {
+        [STRUCTURE_TYPE.BLOCK]: (statement: InternalStatement, manager: StateManager) => {
           return {
             state: 'stub',
             stub: 'a',
@@ -116,7 +116,7 @@ describe('StateManager', () => {
 
     it('should handle any nesting', async () => {
       class Start {
-        static processToken(token, context, manager) {
+        static processToken(token: string, context: ManagerContext, manager: StateManager) {
           manager.setState('stuba', {
             stub: token,
           });
@@ -125,20 +125,20 @@ describe('StateManager', () => {
       }
 
       class StubA {
-        static processInternal(statement, manager) {
+        static processInternal(statement: InternalStatement, manager: StateManager) {
           return {
             type: STRUCTURE_TYPE.BLOCK,
             children: [],
           };
         }
 
-        static generateInternal(statement, manager) {
+        static generateInternal(statement: InternalStatement, manager: StateManager) {
           return `stub_${manager.generateInternalStatement({ state: 'stubb', stub: statement.stub })}`;
         }
       }
 
       class StubB {
-        static generateInternal(statement) {
+        static generateInternal(statement: InternalStatement) {
           return statement.stub;
         }
       }
@@ -148,7 +148,7 @@ describe('StateManager', () => {
         stuba: StubA,
         stubb: StubB,
       }, {
-        [STRUCTURE_TYPE.BLOCK]: (statement, manager) => {
+        [STRUCTURE_TYPE.BLOCK]: (statement: InternalStatement, manager: StateManager) => {
           return {
             state: 'stuba',
             stub: 'a',

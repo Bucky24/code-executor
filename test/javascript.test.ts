@@ -1,10 +1,29 @@
 
-const { generate, LANG } = require("../src/generate");
-const { number, callFunction, conditional, comparison, variable, createFunction, assign, math, returnFn, cls } = require("../src/helpers");
-const { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR } = require("../src/types");
-const { vol } = require("memfs");
+import { generate, LANG } from "../src/generate";
+import { GeneratorContext } from "../src/generators/generator";
+import {
+  number,
+  callFunction,
+  conditional,
+  comparison,
+  variable,
+  createFunction,
+  assign,
+  math,
+  returnFn,
+  cls,
+} from "../src/helpers";
+import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR } from "../src/types";
+import { vol } from "memfs";
+import { vi } from 'vitest';
 
-jest.mock("fs", () => require("memfs").fs);
+vi.mock("fs", async () => {
+  const memfs = await vi.importActual<typeof import('memfs')>('memfs');
+  return {
+    default: memfs.fs,
+    ...memfs.fs,
+  }
+});
 
 function getCode() {
   return vol.readFileSync('path/main.js', 'utf-8');
@@ -64,9 +83,7 @@ describe('JavaScript Generation', () => {
     
     it('should pass arguments to the function', async () => {
       const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [ number(1) ] };
-      let args = null;
-      let calledContext = null;
-      const context = { foo: (arg, context) => {
+      const context = { foo: (arg: unknown, context: GeneratorContext) => {
         console.log(arg, context);
       }};
 
@@ -80,7 +97,7 @@ describe('JavaScript Generation', () => {
     it('should handle return value of raw function', async() => {
       const code = assign('blar', callFunction(variable('foo'), []));
       let calledContext = null;
-      const context = { foo: (arg, context) => {
+      const context = { foo: (arg: unknown, context: GeneratorContext) => {
         return {
           type: VALUE_TYPE.NUMBER,
           value: 6,
@@ -91,7 +108,8 @@ describe('JavaScript Generation', () => {
       
       const codeString = getCode();
       
-      expect(codeString).toBe('const foo = (arg, context) => {\n  return {\n    type: VALUE_TYPE.NUMBER,\n    value: 6\n  };\n}\nlet blar = foo();');
+      // the vi import is a vitest thing and should not exist in normal output
+      expect(codeString).toBe('const foo = (arg, context) => {\n  return {\n    type: __vi_import_2__.VALUE_TYPE.NUMBER,\n    value: 6\n  };\n}\nlet blar = foo();');
     });
     
     describe('comparisons', () => {

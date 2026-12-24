@@ -1,6 +1,41 @@
-const { Tokenize } = require("./tokenizer");
+import { Tokenize } from "./tokenizer";
+import { Lang } from "./generate";
+import { Statement } from "./types";
 
-class StateManager {
+export type StateData = { [state: string]: typeof StateHandler };
+export type Generators = { [state: string]: Function };
+
+export type InternalStatement = {
+    state: string;
+    children?: InternalStatement[];
+} & Record<string, unknown>;
+
+export type ManagerContext = {
+    state: string,
+    data: Record<string, unknown>;
+    children?: InternalStatement[];
+}
+
+export type LanguageData = {
+    states: StateData;
+    generators: Generators;
+    initialState: string;
+    splitTokens: string[];
+}
+
+export abstract class StateHandler {}
+
+export class StateManager {
+    private languages: Record<Lang, LanguageData>;
+    private internalStatements: InternalStatement[];
+    private statements: Statement[];
+    private stack: ManagerContext[];
+    private rewindFlag: boolean;
+    private childKey: string | null;
+    private currentLanguage: string | null;
+    private scheduledPop: { rewind: boolean } | boolean;
+    private context: ManagerContext | undefined;
+
     constructor() {
         this.languages = {};
         this.internalStatements = [];
@@ -10,11 +45,12 @@ class StateManager {
         this.childKey = null;
         this.currentLanguage = null;
         this.scheduledPop = false;
+        this.context = { state: 'invalid', data: {} };
 
         this.processInternalStatement = this.processInternalStatement.bind(this);
     }
 
-    registerLanguage(language, states, generators, initialState, splitTokens) {
+    registerLanguage(language: Lang, states: StateData, generators: Generators, initialState: string, splitTokens: string[]) {
         this.languages[language] = {
             states,
             generators,
@@ -23,16 +59,18 @@ class StateManager {
         };
     }
 
-    getCurrentLanguage() {
+    getCurrentLanguage(): LanguageData | null {
+        if (!this.currentLanguage) return null;
         return this.languages[this.currentLanguage];
     }
 
-    setCurrentLanguage(language) {
+    setCurrentLanguage(language: string) {
         this.currentLanguage = language;
     }
 
     newContext() {
         const language = this.getCurrentLanguage();
+        if (!language) throw new Error(`Language is not set`);
         this.context = {
             state: language.initialState,
             data: {},
@@ -46,14 +84,24 @@ class StateManager {
     }
 
     doPop() {
+        if (!this.context) {
+            throw new Error(`Attempted to pop with no context`);
+        }
         if (!this.scheduledPop) return;
-        const { rewind } = this.scheduledPop;
+        let rewind = false;
+        if (typeof this.scheduledPop === "object") {
+            rewind = this.scheduledPop.rewind;
+        }
         this.scheduledPop = false;
         const language = this.getCurrentLanguage();
+        if (!language) {
+            throw new Error(`No language set`);
+        }
         const contextAsStatement = {
             state: this.context.state,
             ...this.context.data,
             children: this.context.children,
+            data: {},
         };
         if (this.stack.length === 0) {
             if (this.context.state !== language.initialState) {
@@ -61,10 +109,11 @@ class StateManager {
             }
             this.newContext();
         } else {
-            this.context = this.stack.pop();
+            // not possible to be undefined since stack has at least one item
+            this.context = this.stack.pop() as ManagerContext;
             if (this.childKey) {
                 this.context.data[this.childKey] = [
-                    ...this.context.data[this.childKey] || [],
+                    ...(this.context.data[this.childKey] as unknown[] || []),
                     contextAsStatement,
                 ]
             } else {
@@ -92,6 +141,9 @@ class StateManager {
     }
 
     push(rewind = false, childKey = null) {
+        if (!this.context) {
+            throw new Error(`No context for push`);
+        }
         this.stack.push(this.context);
         this.newContext();
         this.childKey = childKey;
@@ -101,14 +153,20 @@ class StateManager {
         }
     }
 
-    setState(state, data) {
+    setState(state: string, data: Record<string, unknown>) {
+        if (!this.context) {
+            throw new Error(`No context for setState`);
+        }
         this.context.state = state;
         this.setData(data);
     }
 
-    setData(data = {}) {
+    setData(data: Record<string, unknown> = {}) {
+        if (!this.context) {
+            throw new Error(`No context for setData`);
+        }
         const newData = {...this.context.data};
-        const set = (obj, key, val) => {
+        const set = (obj: Record<string, unknown>, key: string, val: unknown) => {
             if (obj[key] && Array.isArray(obj[key]) && Array.isArray(val)) {
                 obj[key] = [...obj[key], ...val];
             } else {
@@ -119,15 +177,19 @@ class StateManager {
             const val = data[key];
             if (key.includes(".")) {
                 const path = key.split(".");
-                let cur = newData;
+                if (path.length === 0) {
+                    throw new Error(`setData on empty path`);
+                }
+                let cur: Record<string, unknown> = newData;
                 for (let i=0;i<path.length-1;i++) {
                     const elem = path[i];
                     if (!cur[elem]) {
                         throw new Error(`setData: error when processing data path ${key} at elem ${elem}: does not exist`);
                     }
-                    cur = cur[elem];
+                    cur = cur[elem] as Record<string, unknown>;
                 }
-                set(cur, path.at(-1), val);
+                // we can assume the path since we know there is at least 1 item
+                set(cur, path.at(-1) as string, val);
             } else {
                 set(newData, key, val);
             }
@@ -137,6 +199,9 @@ class StateManager {
     }
 
     getContext() {
+        if (!this.context) {
+            throw new Error(`No context for getContext`);
+        }
         return {
             state: this.context.state,
             ...this.context.data,
@@ -152,23 +217,28 @@ class StateManager {
         return this.internalStatements;
     }
 
-    getClassMethod(state, method) {
+    getClassMethod(state: string, method: string): Function {
         const language = this.getCurrentLanguage();
+        if (!language) throw new Error(`No language for getClassMethod`);
         const stateData = language.states[state];
         if (!stateData) {
             throw new Error(`Don't know how to handle state ${state}/${this.currentLanguage}`);
         }
         if (typeof stateData === 'function' && /^class\s/.test(Function.prototype.toString.call(stateData))) {
-            if (!stateData[method]) {
+            const statics = stateData as unknown as Record<string, Function>;
+            if (!statics[method]) {
                 throw new Error(`State ${state}/${this.currentLanguage} does not expose static method "${method}"`);
             }
-            return stateData[method];
+            return statics[method];
         }
 
         throw new Error(`State ${state}/${this.currentLanguage} does not map to a class`);
     }
 
-    processToken(token, debug) {
+    processToken(token: string, debug?: number) {
+        if (!this.context) {
+            throw new Error(`No context for getCoprocessTokenntext`);
+        }
         const func = this.getClassMethod(this.context.state, 'processToken');
         if (debug) {
             const context = this.getContext();
@@ -193,15 +263,16 @@ class StateManager {
         }
     }
 
-    async processInternalStatement(statement) {
+    async processInternalStatement(statement: InternalStatement): Promise<Statement> {
         const func = this.getClassMethod(statement.state, 'processInternal');
         const result = await func(statement, this);
 
         return result;
     }
 
-    processCodeWithoutTranslate(code, debug = false) {
+    processCodeWithoutTranslate(code: string, debug: number = 0) {
         const language = this.getCurrentLanguage();
+        if (!language) throw new Error('No language given');
         const tokens = Tokenize(code, language.splitTokens);
         this.newContext();
         this.internalStatements = [];
@@ -213,7 +284,7 @@ class StateManager {
         this.popAll();
     }
 
-    async processCode(code, debug = false) {
+    async processCode(code: string, debug: number = 0) {
         this.processCodeWithoutTranslate(code, debug);
 
         // now go through statements and convert them 
@@ -222,8 +293,9 @@ class StateManager {
         }
     }
 
-    generateStatement(statement) {
+    generateStatement(statement: Statement) {
         const language = this.getCurrentLanguage();
+        if (!language) throw new Error(`'Language not set`);
         const generator = language.generators[statement.type];
         if (!generator) {
             throw new Error(`Don't know how to generate type ${statement.type}/${this.currentLanguage}`);
@@ -234,7 +306,7 @@ class StateManager {
         return textOutput;
     }
 
-    generateInternalStatement(statement) {
+    generateInternalStatement(statement: InternalStatement): string {
         const func = this.getClassMethod(statement.state, 'generateInternal');
         const result = func(statement, this);
 
