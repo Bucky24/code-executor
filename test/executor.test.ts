@@ -535,6 +535,27 @@ describe('Executor', () => {
     
                 expect(executor.getTopLevelContext().variables.myvar).toEqual(number(3));
             });
+
+            it('should use the context in which an internal function was created', async () => {
+                const code = [
+                    createFunction('foo', [], [
+                        assign('bar', number(5)),
+                        returnFn(createFunction(undefined, [], [
+                            assign('bar', math(variable('bar'), number(1), MATH_OPERATOR.ADD)),
+                            returnFn(variable('bar')),
+                        ])),
+                    ]),
+                    assign('fn', callFunction(variable('foo'), [])),
+                    assign('bar1', callFunction(variable('fn'), [])),
+                    assign('bar2', callFunction(variable('fn'), [])),
+                ];
+                const executor = new Executor(code);
+    
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.bar1).toEqual(number(6));
+                expect(executor.getTopLevelContext().variables.bar2).toEqual(number(7));
+            });
         });
 
         describe('block', () => {

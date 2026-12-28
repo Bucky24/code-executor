@@ -151,7 +151,7 @@ export class Executor {
                 }
 
                 const childContext = {
-                    parent: context,
+                    parent: compiledFuncData.context,
                     variables: {
                         ...paramData,
                     },
@@ -393,6 +393,8 @@ export class Executor {
                 value = await this.executeNode(node.children[0], context);
             }
 
+            value = this.getInternalValueFor(context, value);
+
             return {
                 type: VALUE_TYPE.RETURN_VALUE,
                 value: value,
@@ -495,8 +497,30 @@ export class Executor {
                 return `__FUNCTION__`;
             case VALUE_TYPE.OBJECT:
                 return `__OBJECT__`;
+            case VALUE_TYPE.LIST:
+                return `__LIST__`;
             case VALUE_TYPE.RETURN_VALUE:
                 return this.getValueFor(context, variable.value);
+            default:
+                throw new Error(`Unknow value type ${variable.type}`);
+        }
+    }
+
+    getInternalValueFor(context: Context, variable: Value): Value {
+        switch (variable.type) {
+            case VALUE_TYPE.BOOLEAN:
+            case VALUE_TYPE.NUMBER:
+            case VALUE_TYPE.STRING:
+            case VALUE_TYPE.NULL:
+                return {...variable};
+            case VALUE_TYPE.FUNCTION:
+            case VALUE_TYPE.OBJECT:
+            case VALUE_TYPE.LIST:
+                return variable;
+            case VALUE_TYPE.VARIABLE:
+                return this.getInternalValueFor(context, this.findInContext(context, variable.value));
+            case VALUE_TYPE.RETURN_VALUE:
+                return this.getInternalValueFor(context, variable.value);
             default:
                 throw new Error(`Unknow value type ${variable.type}`);
         }
