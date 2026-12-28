@@ -592,6 +592,23 @@ describe('Executor', () => {
                 // original variable should remain unchanged
                 expect(executor.getTopLevelContext().variables.bar).toEqual(number(4));
             });
+
+            it.only('should correctly use variable values passed in as arguments', async () => {
+                const code = [
+                    assign('bar', number(4)),
+                    createFunction('foo', [variable('bar')], [
+                        returnFn(math(variable('bar'), number(1), MATH_OPERATOR.ADD))
+                    ]),
+                    assign('bar1', callFunction(variable('foo'), [variable('bar')])),
+                ];
+                const executor = new Executor(code);
+    
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.bar1).toEqual(number(5));
+                // original variable should remain unchanged
+                expect(executor.getTopLevelContext().variables.bar).toEqual(number(4));
+            });
         });
 
         describe('block', () => {

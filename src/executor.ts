@@ -144,7 +144,8 @@ export class Executor {
 
             const functionArguments = [];
             for (const arg of node.arguments) {
-                functionArguments.push(await this.executeNode(arg, context));
+                const argResult = await this.executeNode(arg, context);
+                functionArguments.push(this.getInternalValueFor(context, argResult));
             }
             let result = null;
             if ("rawFn" in funcData && funcData.rawFn) {
