@@ -43,13 +43,38 @@ describe('JavaScript Generation', () => {
       
       expect(codeString).toBe('let foo = 1;');
     });
+
+    it('should correctly force a let when declaration is true', async () => {
+      const code = [
+        assign('foo', number(5)),
+        assign('foo', number(7), true),
+      ];
+      await generate(LANG.JAVASCRIPT, code, {}, 'path');
+
+      const codeString = getCode();
+      
+      expect(codeString).toBe('let foo = 5;\nlet foo = 7;');
+    });
+
+    it('should correctly detect create vs overwrite when declaration is not set', async () => {
+      const code = [
+        assign('foo', number(5)),
+        assign('foo', number(7)),
+      ];
+      await generate(LANG.JAVASCRIPT, code, {}, 'path');
+
+      const codeString = getCode();
+      
+      expect(codeString).toBe('let foo = 5;\nfoo = 7;');
+    });
+    
     
     it('should be able to assign a variable to another variable', async () => {
       const code = [
         assign('foo', number(1)),
         assign('bar', variable('foo')),
       ];
-      
+    
       await generate(LANG.JAVASCRIPT, code, {}, 'path');
       
       const codeString = getCode();

@@ -27,11 +27,12 @@ export const variable =(name: string): VariableStatement => {
         name,
     };
 };
-export const assign = (name: string, value: Statement): AssignmentStatement => {
+export const assign = (name: string, value: Statement, declaration?: boolean): AssignmentStatement => {
     return {
         type: STRUCTURE_TYPE.ASSIGNMENT,
         left: variable(name),
         right: value,
+        declaration,
     };
 };
 export const callFunction = (name: Statement, args: Statement[]): FunctionCallStatement => {

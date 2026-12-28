@@ -462,6 +462,7 @@ Allows assigning between two locations.
 | -- | -- |
 | left | `Statement` which provides something to assign to |
 | right | `Statement` which provides the value to assign |
+| declaration | Optional Boolean that indicates if the variable is being declared at this point (as opposed to being potentially overwritten). If not passed, generators and the Executor should auto-detect if the variable already exists in the context. Note if this is left empty, the default behavior is to prevent shadowing of variables in the parent context. |
 
 ### VARIABLE
 

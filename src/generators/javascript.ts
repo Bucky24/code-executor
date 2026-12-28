@@ -72,6 +72,7 @@ export class JavascriptGenerator extends Generator {
           context.vars.push(left);
         }
       }
+      if (statement.declaration) showLet = true;
       return `${showLet ? 'let ' : ''}${left} = ${right}`;
     } else if (type === STRUCTURE_TYPE.VARIABLE) {
       return statement.name;

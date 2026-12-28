@@ -89,12 +89,23 @@ export class Executor {
             }
 
             if (left.type === VALUE_TYPE.VARIABLE) {
-                try {
-                    const existing = this.findInContext(context, left.value);
-                    // copy all the properties of our new value to the existing value that belongs to this variable
-                    Object.assign(existing, value);
-                } catch(e) {
+                if (node.declaration) {
+                    // error if the variable already exists at THIS LEVEL of the context
+                    if (context.variables[left.value]) {
+                        throw new Error(`Attempt to redeclare variable ${left.value} is invalid`);
+                    }
+
+                    // create at this context level
                     context.variables[left.value] = value;
+                } else {
+                    // attempt to find an existing variable in the context. findInContxt will look at this level first, so if we did shadow this variable earlier we will overwrite it instead of the parent.
+                    try {
+                        const existing = this.findInContext(context, left.value);
+                        // copy all the properties of our new value to the existing value that belongs to this variable
+                        Object.assign(existing, value);
+                    } catch(e) {
+                        context.variables[left.value] = value;
+                    }
                 }
             } else {
                 throw new Error(`Invalid left hand of assignment: ${left.type}`);

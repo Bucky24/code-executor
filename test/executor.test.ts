@@ -24,6 +24,16 @@ describe('Executor', () => {
             expect(executor.getTopLevelContext().variables).toEqual({ foo: number(1) });
         });
 
+        it('should throw an error when re-declaring a variable', async () => {
+            const code = [
+                assign('foo', number(1)),
+                assign('foo', number(2), true),
+            ];
+            const executor = new Executor(code);
+
+            await expect(executor.execute()).rejects.toThrow('Attempt to redeclare variable foo is invalid');
+        });
+
         it('should be able to assign a variable to another variable', async () => {
             const code = [
                 assign('foo', number(1)),
@@ -555,6 +565,32 @@ describe('Executor', () => {
 
                 expect(executor.getTopLevelContext().variables.bar1).toEqual(number(6));
                 expect(executor.getTopLevelContext().variables.bar2).toEqual(number(7));
+            });
+
+            it('should allow shadowing variables in the parent context', async () => {
+                const code = [
+                    assign('bar', number(4)),
+                    createFunction('foo', [], [
+                        // create a shadowed version of bar
+                        assign('bar', number(5), true),
+                        returnFn(createFunction(undefined, [], [
+                            // should update the shadowed version in the parent
+                            assign('bar', math(variable('bar'), number(1), MATH_OPERATOR.ADD)),
+                            returnFn(variable('bar')),
+                        ])),
+                    ]),
+                    assign('fn', callFunction(variable('foo'), [])),
+                    assign('bar1', callFunction(variable('fn'), [])),
+                    assign('bar2', callFunction(variable('fn'), [])),
+                ];
+                const executor = new Executor(code);
+    
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.bar1).toEqual(number(6));
+                expect(executor.getTopLevelContext().variables.bar2).toEqual(number(7));
+                // original variable should remain unchanged
+                expect(executor.getTopLevelContext().variables.bar).toEqual(number(4));
             });
         });
 

@@ -160,6 +160,7 @@ export interface AssignmentStatement extends BaseStatement {
     type: typeof STRUCTURE_TYPE.ASSIGNMENT;
     left: Statement;
     right: Statement;
+    declaration?: boolean;
 }
 
 export interface VariableStatement extends BaseStatement {
