@@ -593,7 +593,7 @@ describe('Executor', () => {
                 expect(executor.getTopLevelContext().variables.bar).toEqual(number(4));
             });
 
-            it.only('should correctly use variable values passed in as arguments', async () => {
+            it('should correctly use variable values passed in as arguments', async () => {
                 const code = [
                     assign('bar', number(4)),
                     createFunction('foo', [variable('bar')], [

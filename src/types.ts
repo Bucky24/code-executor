@@ -6,6 +6,7 @@ export const STRUCTURE_TYPE = {
     FUNCTION_CALL: "function_call",
     FUNCTION: "function",
     COMPARISON: "comparison",
+    COMPARISON_GROUP: "comparison_group",
     CONDITIONAL: "conditional",
     CONDITIONAL_GROUP: "conditional_group",
     BLOCK: "block",
@@ -20,9 +21,17 @@ export const STRUCTURE_TYPE = {
     RAW: "raw",
     LIST: "list",
     LIST_ACCESS: "list_access",
+    NEGATE: "negate",
 } as const;
 
 export type StructureType = (typeof STRUCTURE_TYPE)[keyof typeof STRUCTURE_TYPE];
+
+export const COMPARISON_GROUP_OPERATOR = {
+    AND: "and",
+    OR: "or",
+}
+
+export type ComparisonGroupOperator = (typeof COMPARISON_GROUP_OPERATOR)[keyof typeof COMPARISON_GROUP_OPERATOR];
 
 export const COMPARISON_OPERATOR = {
     EQUAL: "equal",
@@ -277,6 +286,18 @@ export interface NoopStatement extends BaseStatement {
     type: typeof STRUCTURE_TYPE.NOOP;
 }
 
+export interface ComparisonGroupStatement extends BaseStatement {
+    type: typeof STRUCTURE_TYPE.COMPARISON_GROUP;
+    left: Statement;
+    right: Statement;
+    operator: ComparisonGroupOperator;
+}
+
+export interface NegateStatement extends BaseStatement {
+    type: typeof STRUCTURE_TYPE.NEGATE;
+    child: Statement;
+}
+
 export type Statement = 
     | AssignmentStatement
     | VariableStatement
@@ -299,4 +320,20 @@ export type Statement =
     | ListStatement
     | ListAccessStatement
     | NoopStatement
+    | ComparisonGroupStatement
+    | NegateStatement
 ;
+
+export type StatementWithDebug = Statement & { __debug: DebugData};
+
+export type ParseContext = {
+    line: string;
+    file: string;
+    startLineNum: number;
+    endLineNum: number;
+    lineCharNum: number;
+    code: string;
+    currentToken: string;
+}
+
+export type DebugData = ParseContext;

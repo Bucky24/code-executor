@@ -1,3 +1,5 @@
+import { CodeDebugger, DEBUG_KEY } from "./debuggers/debugger";
+import { InternalStatement } from "./stateManager";
 import {
     AssignmentStatement,
     ClassStatement,
@@ -13,6 +15,8 @@ import {
     Statement,
     VariableStatement,
     STRUCTURE_TYPE,
+    ParseContext,
+    StatementWithDebug,
 } from "./types";
 
 export const number = (value: number): NumberStatement => {
@@ -86,3 +90,11 @@ export const cls = (name: string, children: Statement[]): ClassStatement => {
         children,
     };
 };
+
+export const debug = (codeDebugger: CodeDebugger, statement: Statement, debugData: ParseContext): StatementWithDebug => {
+    codeDebugger.injectDebugData(statement as unknown as InternalStatement, debugData);
+    const debugStatement = codeDebugger.preserveDebugData(statement, statement as unknown as InternalStatement);
+    delete (debugStatement as unknown as InternalStatement)[DEBUG_KEY];
+
+    return debugStatement;
+}

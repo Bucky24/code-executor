@@ -1,3 +1,4 @@
+import { CodeDebugger } from "./debuggers/debugger";
 import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Statement, Context, ContextVariables, CompiledFunctionValue, NoopStatement, Value, PathStatement, VariableStatement, ClassValue } from "./types";
 import { getValueAsBoolean } from "./utils";
 import { validate } from "./validator";
@@ -5,6 +6,7 @@ import { validate } from "./validator";
 export class Executor {
     private context: Context;
     private code: Statement[] | Statement;
+    private debugger: CodeDebugger | undefined;
 
     constructor(code: Statement[] | Statement, globalContext: Context = { variables: {} }) {
         this.context = {
@@ -13,6 +15,10 @@ export class Executor {
         };
         validate(code);
         this.code = code;
+    }
+
+    setDebugger(codeDebugger: CodeDebugger) {
+        this.debugger = codeDebugger;
     }
 
     static createContext(variables: Record<string, unknown>, functions: Record<string, Function>): Context {
@@ -80,6 +86,9 @@ export class Executor {
 
     async executeNode(node: Statement, context: Context): Promise<Value> {
         const type = node.type;
+        if (this.debugger) {
+            await this.debugger.debugStatement(node, context);
+        }
         if (type === STRUCTURE_TYPE.ASSIGNMENT) {
             let value = await this.executeNode(node.right, context);
             const left = await this.executeNode(node.left, context);

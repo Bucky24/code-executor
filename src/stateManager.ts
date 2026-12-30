@@ -1,6 +1,7 @@
 import { Tokenize } from "./tokenizer";
 import { Lang } from "./generate";
-import { Statement } from "./types";
+import { ParseContext, Statement } from "./types";
+import { CodeDebugger } from "./debuggers/debugger";
 
 export type StateData = { [state: string]: typeof StateHandler };
 export type Generators = { [state: string]: Function };
@@ -35,6 +36,8 @@ export class StateManager {
     private currentLanguage: string | null;
     private scheduledPop: { rewind: boolean } | boolean;
     private context: ManagerContext | undefined;
+    private parseContext: ParseContext | undefined;
+    private debugger: CodeDebugger | undefined;
 
     constructor() {
         this.languages = {};
@@ -46,8 +49,13 @@ export class StateManager {
         this.currentLanguage = null;
         this.scheduledPop = false;
         this.context = { state: 'invalid', data: {} };
+        this.parseContext = undefined;
 
         this.processInternalStatement = this.processInternalStatement.bind(this);
+    }
+
+    setDebugger(codeDebugger: CodeDebugger | undefined) {
+        this.debugger = codeDebugger;
     }
 
     registerLanguage(language: Lang, states: StateData, generators: Generators, initialState: string, splitTokens: string[]) {
@@ -97,12 +105,23 @@ export class StateManager {
         if (!language) {
             throw new Error(`No language set`);
         }
-        const contextAsStatement = {
+        const contextAsStatement: InternalStatement = {
             state: this.context.state,
             ...this.context.data,
             children: this.context.children,
             data: {},
         };
+
+        if (this.debugger && this.parseContext) {
+            this.debugger.injectDebugData(contextAsStatement, this.parseContext);
+            this.parseContext = {
+                ...this.parseContext,
+                code: '',
+                currentToken: '',
+                startLineNum: this.parseContext.endLineNum,
+                endLineNum: this.parseContext.endLineNum,
+            }
+        }
         if (this.stack.length === 0) {
             if (this.context.state !== language.initialState) {
                 this.internalStatements.push(contextAsStatement);
@@ -239,6 +258,26 @@ export class StateManager {
         if (!this.context) {
             throw new Error(`No context for getCoprocessTokenntext`);
         }
+        if (!this.parseContext) {
+            this.parseContext = {
+                line: token,
+                code: token,
+                currentToken: token,
+                startLineNum: 0,
+                endLineNum: 0,
+                lineCharNum: 0,
+                file: '',
+            };
+        } else {
+            this.parseContext.lineCharNum += this.parseContext.currentToken.length;
+            this.parseContext.currentToken = token;
+            this.parseContext.line += token;
+        }
+        if (token === "\n") {
+            this.parseContext.endLineNum ++;
+            this.parseContext.lineCharNum = 0;
+            this.parseContext.line = "";
+        }
         const func = this.getClassMethod(this.context.state, 'processToken');
         if (debug) {
             const context = this.getContext();
@@ -247,7 +286,7 @@ export class StateManager {
             }
             console.log(`Processing token ${token} with context ${JSON.stringify(context, null, 4)}`);
         }
-        const result = func(token, this.getContext(), this);
+        const result = func(token, this.getContext(), this) as boolean;
 
         if (!result) {
             throw new Error(`Unxpected token "${token}" at state ${this.context.state}/${this.currentLanguage}`);
@@ -265,7 +304,11 @@ export class StateManager {
 
     async processInternalStatement(statement: InternalStatement): Promise<Statement> {
         const func = this.getClassMethod(statement.state, 'processInternal');
-        const result = await func(statement, this);
+        const result = await func(statement, this) as Statement;
+
+        if (this.debugger) {
+            return this.debugger.preserveDebugData(result, statement);
+        }
 
         return result;
     }
