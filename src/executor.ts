@@ -321,20 +321,25 @@ export class Executor {
                 }
             }
         } else if (type === STRUCTURE_TYPE.LOOP) {
-            const childContext = {
+            const preContext = {
                 parent: context,
                 variables: {},
             };
 
             if (node.pre) {
-                await this.executeNode(node.pre, childContext);
+                await this.executeNode(node.pre, preContext);
             }
 
             while (true) {
-                const result = await this.executeNode(node.condition, childContext);
+                const result = await this.executeNode(node.condition, preContext);
                 if (!getValueAsBoolean(result)) {
                     break;
                 }
+
+                const childContext = {
+                    parent: preContext,
+                    variables: {},
+                };
 
                 for (const child of node.children) {
                     const result = await this.executeNode(child, childContext);
@@ -344,7 +349,7 @@ export class Executor {
                 }
 
                 if (node.post) {
-                    await this.executeNode(node.post, childContext);
+                    await this.executeNode(node.post, preContext);
                 }
             }
         } else if (type === STRUCTURE_TYPE.MATH) {

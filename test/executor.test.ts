@@ -708,6 +708,28 @@ describe('Executor', () => {
                     },
                 });
             });
+
+            it('should do a new context per loop', async () => {
+                const code = [
+                    {
+                        type: STRUCTURE_TYPE.LOOP,
+                        condition: comparison(variable('myvar'), number(3), COMPARISON_OPERATOR.LESS_THAN),
+                        pre: assign('myvar', number(0), true),
+                        post: assign('myvar', math(variable('myvar'), number(1), MATH_OPERATOR.ADD)),
+                        children: [
+                            // a declaration will fail if the contxt is saved per loop
+                            assign('foo', variable('myvar'), true),
+                        ],
+                    },
+                ];
+
+                const executor = new Executor(code);
+
+                await executor.execute();
+
+                // myvar should be inside the loop context and not exist outside the loop
+                expect(executor.getTopLevelContext().variables.myvar).toBeFalsy();
+            });
         });
 
         describe('math', () => {
