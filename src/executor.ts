@@ -491,11 +491,12 @@ export class Executor {
             }
 
             const index = await this.executeNode(node.index, context);
-            if (index.type !== VALUE_TYPE.NUMBER) {
+            const value = this.getInternalValueFor(context, index);
+            if (value.type !== VALUE_TYPE.NUMBER) {
                 throw new Error(`LIST_ACCESS index expects a NUMBER`);
             }
 
-            return left.items[index.value];
+            return left.items[value.value];
         } else if (type === STRUCTURE_TYPE.COMPARISON_GROUP) {
             const left = await this.executeNode(node.left, context);
             const right = await this.executeNode(node.right, context);

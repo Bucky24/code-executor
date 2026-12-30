@@ -904,6 +904,20 @@ describe('Executor', () => {
 
                 expect(executor.getTopLevelContext().variables.bar).toEqual({ type: VALUE_TYPE.NUMBER, value: 5});
             });
+
+            it('should handle a variable as a list accessor', async () => {
+                const code = [
+                    assign('foo', number(0), true),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST, children: [number(5)] }, true),
+                    assign('baz', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('bar'), index: variable('foo') }),
+                ];
+
+                const executor = new Executor(code);
+
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.baz).toEqual({ type: VALUE_TYPE.NUMBER, value: 5});
+            });
         });
 
         describe('conditional groups', () => {
