@@ -11,7 +11,14 @@ import {
     returnFn,
     cls,
  } from "../src/helpers";
-import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Context } from "../src/types";
+import {
+    STRUCTURE_TYPE,
+    VALUE_TYPE,
+    COMPARISON_OPERATOR,
+    MATH_OPERATOR,
+    Context,
+    COMPARISON_GROUP_OPERATOR,
+} from "../src/types";
 
 describe('Executor', () => {
     describe('execute', () => {
@@ -897,7 +904,127 @@ describe('Executor', () => {
 
                 expect(executor.getTopLevelContext().variables.bar).toEqual({ type: VALUE_TYPE.NUMBER, value: 5});
             });
-        })
+        });
+
+        describe('conditional groups', () => {
+            it('should handle an or where one matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.LESS_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.OR,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
+            });
+
+            it('should handle an or where both matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.LESS_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.NOT_EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.OR,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
+            });
+
+            it('should handle an or where neither matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.GREATER_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.OR,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: false });
+            });
+
+            it('should handle an and where one matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.LESS_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.AND,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: false });
+            });
+
+            it('should handle an and where both matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.LESS_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.NOT_EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.AND,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
+            });
+
+            it('should handle an and where neither matches', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.COMPARISON_GROUP,
+                    left: comparison(number(5), number(6), COMPARISON_OPERATOR.GREATER_THAN),
+                    right: comparison(number(4), number(5), COMPARISON_OPERATOR.EQUAL),
+                    operator: COMPARISON_GROUP_OPERATOR.AND,
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: false });
+            });
+        });
+
+        describe('negation', () => {
+            it('should negate a true correctly', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.NEGATE,
+                    child: comparison(number(5), number(6), COMPARISON_OPERATOR.NOT_EQUAL),
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: false });
+            });
+
+            it('should negate a false correctly', async () => {
+                const code = [{
+                    type: STRUCTURE_TYPE.NEGATE,
+                    child: comparison(number(5), number(6), COMPARISON_OPERATOR.EQUAL),
+                }];
+
+                const executor = new Executor(code);
+
+                const result = await executor.execute();
+
+                expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
+            });
+        });
     });
 
     describe('getValueFor', () => {

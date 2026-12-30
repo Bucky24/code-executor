@@ -1,4 +1,10 @@
-import { STRUCTURE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, StructureType, Statement } from "./types";
+import {
+    STRUCTURE_TYPE,
+    COMPARISON_OPERATOR,
+    MATH_OPERATOR,
+    Statement,
+    COMPARISON_GROUP_OPERATOR,
+} from "./types";
 
 function checkForKeys(structure: object, keys: string[]) {
     const errors = [];
@@ -102,6 +108,16 @@ export function validate(structure: Statement[] | Statement, path = ['top']) {
             checkForKeys(structure, ['index', 'left']);
             validate(structure.index, [...path, 'index']);
             validate(structure.left, [...path, 'left']);
+        } else if (type === STRUCTURE_TYPE.COMPARISON_GROUP) {
+            checkForKeys(structure, ['left', 'right', 'operator']);
+            validate(structure.left, [...path, 'left']);
+            validate(structure.right, [...path, 'right']);
+            if (!Object.values(COMPARISON_GROUP_OPERATOR).includes(structure.operator)) {
+                throw new Error(`Invalid operator: ${structure.operator}`);
+            }
+        } else if (type === STRUCTURE_TYPE.NEGATE) {
+            checkForKeys(structure, ['child']);
+            validate(structure.child, [...path, 'child']);
         } else {
             throw new Error(`Unknown structure type: ${type as string}`);
         }

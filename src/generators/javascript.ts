@@ -1,4 +1,10 @@
-import { STRUCTURE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Context, Statement, GlobalContext } from "../types";
+import {
+  STRUCTURE_TYPE,
+  COMPARISON_OPERATOR,
+  MATH_OPERATOR,
+  Statement,
+  COMPARISON_GROUP_OPERATOR,
+} from "../types";
 import { Generator, GeneratorContext } from "./generator";
 
 type LocalVar = string | number | Function;
@@ -201,6 +207,26 @@ export class JavascriptGenerator extends Generator {
       return `[${statement.children.map(item => JavascriptGenerator.processStatement(item, indent + 1, context)).join(", ")}]`;
     } else if (type === STRUCTURE_TYPE.LIST_ACCESS) {
       return `${JavascriptGenerator.processStatement(statement.left, indent, context)}[${JavascriptGenerator.processStatement(statement.index, 0, context)}]`;
+    } else if (type === STRUCTURE_TYPE.COMPARISON_GROUP) {
+      const left = JavascriptGenerator.processStatement(statement.left, 0, context);
+      const right = JavascriptGenerator.processStatement(statement.right, 0, context);
+
+      const op = statement.operator;
+      let operator;
+      switch (op) {
+        case COMPARISON_GROUP_OPERATOR.AND:
+          operator = '&&';
+          break;
+        case COMPARISON_GROUP_OPERATOR.OR:
+          operator = "||";
+          break;
+        default:
+          throw new Error(`Unknown math operator ${op as string}`);
+      }
+
+      return `(${left}) ${operator} (${right})`;
+    } else if (type === STRUCTURE_TYPE.NEGATE) {
+      return `!(${JavascriptGenerator.processStatement(statement.child, 0, context)})`;
     } else {
       console.log(statement);
       throw new Error(`Unexpected structure type ${type as string}`);

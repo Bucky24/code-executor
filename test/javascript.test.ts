@@ -13,7 +13,13 @@ import {
   returnFn,
   cls,
 } from "../src/helpers";
-import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR } from "../src/types";
+import {
+  STRUCTURE_TYPE,
+  VALUE_TYPE,
+  COMPARISON_OPERATOR,
+  MATH_OPERATOR,
+  COMPARISON_GROUP_OPERATOR,
+} from "../src/types";
 import { vol } from "memfs";
 import { vi } from 'vitest';
 
@@ -518,6 +524,50 @@ describe('JavaScript Generation', () => {
       
         expect(codeString).toBe('let foo = [0, 1];\nlet bar = foo[0];');
       });
-    })
+    });
+
+    describe('comparison groups', () => {
+      it('should handle AND', async () => {
+        const code = [{
+          type: STRUCTURE_TYPE.COMPARISON_GROUP,
+          left: comparison(variable('foo'), variable('bar'), COMPARISON_OPERATOR.EQUAL),
+          right: comparison(variable('foo'), variable('bar'), COMPARISON_OPERATOR.GREATER_THAN),
+          operator: COMPARISON_GROUP_OPERATOR.AND,
+        }];
+
+        await generate(LANG.JAVASCRIPT, code, {}, 'path');
+    
+        const codeString = getCode();
+      
+        expect(codeString).toBe('(foo == bar) && (foo > bar);');
+      });
+
+      it('should handle OR', async () => {
+        const code = [{
+          type: STRUCTURE_TYPE.COMPARISON_GROUP,
+          left: comparison(variable('foo'), variable('bar'), COMPARISON_OPERATOR.EQUAL),
+          right: comparison(variable('foo'), variable('bar'), COMPARISON_OPERATOR.GREATER_THAN),
+          operator: COMPARISON_GROUP_OPERATOR.OR,
+        }];
+
+        await generate(LANG.JAVASCRIPT, code, {}, 'path');
+    
+        const codeString = getCode();
+      
+        expect(codeString).toBe('(foo == bar) || (foo > bar);');
+      });
+    });
+
+    describe('negate', () => {
+      it('should handle a negate', async () => {
+        const code = [{ type: STRUCTURE_TYPE.NEGATE, child: variable('bar') }];
+
+        await generate(LANG.JAVASCRIPT, code, {}, 'path');
+    
+        const codeString = getCode();
+      
+        expect(codeString).toBe('!(bar);');
+      });
+    });
   });
 });

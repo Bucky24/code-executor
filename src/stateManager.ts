@@ -372,7 +372,3 @@ export class StateManager {
         return output;
     }
 }
-
-module.exports = {
-    StateManager,
-};

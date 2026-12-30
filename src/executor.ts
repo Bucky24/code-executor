@@ -1,5 +1,20 @@
 import { CodeDebugger } from "./debuggers/debugger";
-import { STRUCTURE_TYPE, VALUE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Statement, Context, ContextVariables, CompiledFunctionValue, NoopStatement, Value, PathStatement, VariableStatement, ClassValue } from "./types";
+import {
+    STRUCTURE_TYPE,
+    VALUE_TYPE,
+    COMPARISON_OPERATOR,
+    MATH_OPERATOR,
+    Statement,
+    Context,
+    ContextVariables,
+    CompiledFunctionValue,
+    NoopStatement,
+    Value,
+    PathStatement,
+    VariableStatement,
+    ClassValue,
+    COMPARISON_GROUP_OPERATOR,
+} from "./types";
 import { getValueAsBoolean } from "./utils";
 import { validate } from "./validator";
 
@@ -481,6 +496,29 @@ export class Executor {
             }
 
             return left.items[index.value];
+        } else if (type === STRUCTURE_TYPE.COMPARISON_GROUP) {
+            const left = await this.executeNode(node.left, context);
+            const right = await this.executeNode(node.right, context);
+            const operator = node.operator;
+
+            const leftValue = this.getValueFor(context, left);
+            const rightValue = this.getValueFor(context, right);
+
+            let result: boolean = false;
+            if (operator === COMPARISON_GROUP_OPERATOR.AND) {
+                result = (!!leftValue) && (!!rightValue);
+            } else if (operator === COMPARISON_GROUP_OPERATOR.OR) {
+                result = (!!leftValue) || (!!rightValue);
+            } else {
+                throw new Error(`Unknown comparison group operator ${operator}`);
+            }
+
+            return { type: VALUE_TYPE.BOOLEAN, value: result };
+        } else if (type === STRUCTURE_TYPE.NEGATE) {
+            const result = await this.executeNode(node.child, context);
+            const value = await this.getValueFor(context, result);
+
+            return { type: VALUE_TYPE.BOOLEAN, value: !value };
         } else {
             throw new Error(`Unknown node type: ${type as string}`);
         }
@@ -547,7 +585,3 @@ export class Executor {
         }
     }
 }
-
-module.exports = {
-    Executor,
-};

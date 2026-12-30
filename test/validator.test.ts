@@ -1,5 +1,11 @@
 import { assign, number, variable } from "../src/helpers";
-import { STRUCTURE_TYPE, COMPARISON_OPERATOR, MATH_OPERATOR, Statement } from "../src/types";
+import {
+    STRUCTURE_TYPE,
+    COMPARISON_OPERATOR,
+    MATH_OPERATOR,
+    Statement,
+    COMPARISON_GROUP_OPERATOR,
+} from "../src/types";
 import { validate } from "../src/validator";
 
 describe('validator', () => {
@@ -174,6 +180,30 @@ describe('validator', () => {
             expect(() => validate({ type: STRUCTURE_TYPE.LIST_ACCESS, index: { type: STRUCTURE_TYPE.VARIABLE }, left: variable('foo') } as unknown as Statement)).toThrow("top.index: Missing the following properties: name");
 
             expect(() => validate({ type: STRUCTURE_TYPE.LIST_ACCESS, index: { type: STRUCTURE_TYPE.VARIABLE, name: 'foo' }, left: { type: STRUCTURE_TYPE.VARIABLE }, } as unknown as Statement)).toThrow("top.left: Missing the following properties: name");
+        });
+
+        it('should validate comparison group', () => {
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: variable('foo'), right: variable('foo'), operator: COMPARISON_GROUP_OPERATOR.AND })).not.toThrow();
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, right: variable('foo'), operator: COMPARISON_GROUP_OPERATOR.AND } as unknown as Statement)).toThrow('top: Missing the following properties: left');
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: variable('foo'), operator: COMPARISON_GROUP_OPERATOR.AND } as unknown as Statement)).toThrow('top: Missing the following properties: right');
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: variable('foo'), right: variable('foo') } as unknown as Statement)).toThrow('top: Missing the following properties: operator');
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: variable('foo'), right: variable('foo'), operator: 'stub' } as unknown as Statement)).toThrow('top: Invalid operator: stub');
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement, right: variable('foo'), operator: COMPARISON_GROUP_OPERATOR.AND })).toThrow('top.left: Missing the following properties: name');
+
+            expect(() => validate({ type: STRUCTURE_TYPE.COMPARISON_GROUP, left: variable('foo'), right: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement, operator: COMPARISON_GROUP_OPERATOR.AND })).toThrow('top.right: Missing the following properties: name');
+        });
+
+        it('should validate negation', () => {
+            expect(() => validate({type: STRUCTURE_TYPE.NEGATE, child: variable('foo')})).not.toThrow();
+
+            expect(() => validate({type: STRUCTURE_TYPE.NEGATE} as unknown as Statement)).toThrow('top: Missing the following properties: child');
+
+            expect(() => validate({type: STRUCTURE_TYPE.NEGATE, child: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement })).toThrow('top.child: Missing the following properties: name');
         });
     });
 });

@@ -192,11 +192,11 @@ A useful method here is `processInternalStatement`, which you can see here being
 
 # Exports
 
-### Executor
+## Executor
 
 The `Executor` is the class that handles running code
 
-#### execute
+### execute
 
 The `execute` function is responsible for actually running the code
 
@@ -205,7 +205,7 @@ The `execute` function is responsible for actually running the code
 | statements | Statement[] | Statements to execute |
 | globalContext | Context | Starting context for the executor. Optional |
 
-#### createContext
+### createContext
 
 The `createContext` method allows easy creation of a `Context` for use in the `execute` function.
 
@@ -216,7 +216,7 @@ The `createContext` method allows easy creation of a `Context` for use in the `e
 
 Context functions take in two parameters. The first is an array of arguments, and the second is the context that the function was called from.
 
-#### findInContext
+### findInContext
 
 This method takes in a context and a variable name and looks up the corresponding value.
 
@@ -225,11 +225,11 @@ This method takes in a context and a variable name and looks up the correspondin
 | context | The `Context` to search (will also search parent contexts) |
 | variable | The variable name to find |
 
-#### getTopLevelContext
+### getTopLevelContext
 
 This method returns the top level global `Context` that the `Executor` is working with.
 
-#### getValueFor
+### getValueFor
 
 This method takes in a context and a `ResultValue` and returns a scalar that represents the value 
 
@@ -238,11 +238,13 @@ This method takes in a context and a `ResultValue` and returns a scalar that rep
 | context | The `Context` to search (will also search parent contexts) |
 | variable | The `ResultValue` to get a value for |
 
-### validate
+## validate
 
 The `validate` function verifies that a code syntax is valid and can be executed. It takes in a single parameter, which is intended to be an array of `Statement` objects.
 
 It returns nothing, but will throw an `Error` if there are validation errors.
+
+## Types
 
 ### STRUCTURE_TYPE
 
@@ -260,6 +262,15 @@ A list of operators for use in comparisons
 | LESS_THAN | Checks if left is less than right |
 | GREATER_THAN_OR_EQUAL | Checks if left is greater than or equal to right |
 | LESS_THAN_OR_EQUAL | Checks if left is less than or equal to right |
+
+### COMPARISON_GROUP_OPERATOR
+
+A list of operators for use in comparison groups
+
+| Type | Description |
+| -- | -- |
+| AND | True if both Comparisons are true |
+| OR | True if either Comparison is true |
 
 ### MATH_OPERATOR
 
@@ -294,7 +305,7 @@ A language selector used for `generate`
 | -- | -- |
 | JAVASCRIPT | The JavaScript language |
 
-### Tokenize
+## Tokenize
 
 The `Tokenize` method takes in a string of code and a series of "interesting" characters. It returns the code tokenized and broken apart by these characters.
 
@@ -303,11 +314,11 @@ The `Tokenize` method takes in a string of code and a series of "interesting" ch
 | code | String | code to tokenize |
 | splitTokens | String[] | List of tokens to split by. These tokens are also included in the output. |
 
-### StateManager
+## StateManager
 
 The `StateManager` can provide assistance with generating your parse tree. It is split into a few sections: 
 
-#### Creation
+### Creation
 
 Create the state manager via the `constructor`, which takes no arguments.
 
@@ -321,7 +332,7 @@ Next, initialize a language via the `registerLanguage` method:
 | initialState | The state to start with |
 | splitTokens | A list of tokens to split code by |
 
-#### Code Parsing
+### Code Parsing
 
 Code parsing is done first by setting the active language via `setCurrentLanguage`
 
@@ -361,15 +372,15 @@ This method should return a valid `Statement`. You can call the `processInternal
 
 The following methods can be used by `processToken` to ensure the context is updated.
 
-##### setData
+#### setData
 
 This method allows changing any data field of the current context. It takes in an object, where the key is the path to what in the data should be modified (This is a dotpath which allows changing deeper objects). The value is the value to set. If the value to set is an array, and the existing value is also an array, the result will be the concatination of both arrays.
 
-##### setState
+#### setState
 
 This method changes the active state. Note that this will change the state of the current context, not create a new context (use the `push` method for creating a nested context). The second parameter of this method will also be passed into `setData` so you can set data and state in the same function.
 
-##### push
+#### push
 
 This method adds the current context to the context stack and starts over from a brand new context. Use this when entering a statement block to allow recursive statement processing.
 
@@ -378,7 +389,7 @@ This method adds the current context to the context stack and starts over from a
 | rewind | boolean, if true the current token will be replayed after the new context is generated. Optional, defaults false |
 | childKey | string, the key to insert children under on the parent context. Optional, defaults to "children" |
 
-##### pop
+#### pop
 
 The `pop` method should be called when the current statement is finished and ready for processing. If there are contexts on the stack, the current context is added to the `children` array of its parent. The parent is then popped of the stack and set as the current context.
 
@@ -388,7 +399,7 @@ If there are no contexts on the stack, the current context is added to the `stat
 | -- | -- |
 | rewind | boolean, if true the current token will be replayed after the next context is determined. Optional, defaults false |
 
-#### Generation
+### Generation
 
 The `StateManager` can take in statements and convert them into any registered language.
 
@@ -413,7 +424,7 @@ This should return an internal statement representing the `Statement` for this l
 
 This should return a text representation of the statement in that language's code. The manager method `generateInternalStatement` can be called with any nested internal statement to get the code for that statement.
 
-### generate
+## generate
 
 The `generate` method allows converting your geneated `Statements` into a pre-defined language. This is similar to the `Generation` for `StateManager`, but these languages are already fleshed out for you.
 
@@ -428,9 +439,36 @@ The `generate` method allows converting your geneated `Statements` into a pre-de
 await generate(LANG.JAVASCRIPT, code, {}, '/path/to/dist');
 ```
 
-## Types
+## Debugger
 
-### Context
+The CodeDebugger allows hooking into the `Executor` and having a debug callback called at certain times in the execution process.
+
+### Usage
+
+The `StateManager` must have the debugger set. If the `Executor` gets statements that do not have debug info, but receives a `CodeDebugger` it will throw an error.
+
+```
+const codeDebugger = new CodeDebugger(callbackFn);
+
+stateManager.setDebuger(codeDebugger);
+
+await stateManager.processCode(code);
+
+executor.setDebugger(codeDebugger);
+```
+
+### Callback Function
+
+The callback function is called with the following data:
+
+| Param | Description |
+| node | The Statement that the debug is for |
+| debugData | The DebugData that is attached to the node |
+| context | The current execution context |
+
+# Types
+
+## Context
 
 The Context is an object that provides functions, variables, and other data to a specific level of the program and all children of that level. This can be used to "inject" capabilities into your code.
 
@@ -439,7 +477,7 @@ The Context is an object that provides functions, variables, and other data to a
 | variables | Object with keys being the names of the variables, and values being `ResultValue` |
 | functions | Object with keys being the names of the functions, and values being `ResultValue` with type `FUNCTION` |
 
-### ResultValue
+## ResultValue
 
 The `ResultValue` contains information and type and data for data that can be passed around the system.
 
@@ -450,11 +488,11 @@ The `ResultValue` contains information and type and data for data that can be pa
 | rawFn | Only used for `FUNCTION`, to indicate a function that is a JS callback, as opposed to `Statements` |
 
 
-## Statement
+# Statement
 
 The whole premise of the executor is that it takes in a structured statement tree and then executes the statements. To that end, every `Statement` will have a `type` field, which must be one of `STRUCTURE_TYPE`. These are the things that the executor knows how to run.
 
-### ASSIGNMENT
+## ASSIGNMENT
 
 Allows assigning between two locations.
 
@@ -464,7 +502,7 @@ Allows assigning between two locations.
 | right | `Statement` which provides the value to assign |
 | declaration | Optional Boolean that indicates if the variable is being declared at this point (as opposed to being potentially overwritten). If not passed, generators and the Executor should auto-detect if the variable already exists in the context. Note if this is left empty, the default behavior is to prevent shadowing of variables in the parent context. |
 
-### VARIABLE
+## VARIABLE
 
 This `Statement` represents a variable. Usually meant for use as part of other statements
 
@@ -472,7 +510,7 @@ This `Statement` represents a variable. Usually meant for use as part of other s
 | -- | -- |
 | name | The name of the variable |
 
-### NUMBER
+## NUMBER
 
 Represents a scalar numeric value
 
@@ -480,7 +518,7 @@ Represents a scalar numeric value
 | -- | -- |
 | value | A numeric value |
 
-### STRING
+## STRING
 
 Represents a scalar string value
 
@@ -488,7 +526,7 @@ Represents a scalar string value
 | -- | -- |
 | value | A string value |
 
-### FUNCTION_CALL
+## FUNCTION_CALL
 
 Represents a call to a pre-defined function. This could be a local function or a function that is part of the the global scope.
 
@@ -497,7 +535,7 @@ Represents a call to a pre-defined function. This could be a local function or a
 | name | The name of the function to call |
 | arguments | A list of `Statements` that resolve to arguments |
 
-### FUNCTION
+## FUNCTION
 
 Defines a block of re-usable code that can be called as desired. Function definitions are processed before the main code loop, so it is possible to define a function after it is called.
 
@@ -507,7 +545,7 @@ Defines a block of re-usable code that can be called as desired. Function defini
 | parameters | A list of `Statements` that provide the parameter names. Expected to be of type `VARIABLE` |
 | children | A list of `Statements` that provides the code that makes up the function.
 
-### COMPARISON
+## COMPARISON
 
 Evaluates two statements against each other.
 
@@ -517,7 +555,7 @@ Evaluates two statements against each other.
 | right | A `Statement` to provide the right value |
 | operator | One of `COMPARISON_OPERATOR` to do the comparison |
 
-### CONDITIONAL
+## CONDITIONAL
 
 Executes enclosed statements only if the attached comparison is true.
 
@@ -526,7 +564,7 @@ Executes enclosed statements only if the attached comparison is true.
 | condition | A `Statement` (usually a `COMPARISON`). If true, the attached statements will execute
 | children | A list of `Statements` that will run if the condition is true
 
-### CONDITIONAL_GROUP
+## CONDITIONAL_GROUP
 
 Defines a list of `CONDITIONALS`, executing the statements of the first matching `CONDITIONAL`. Once a match is found, no further `CONDITIONALS` are checked.
 
@@ -535,7 +573,7 @@ Defines a list of `CONDITIONALS`, executing the statements of the first matching
 | children | A list of `STATEMENTS` that are expected to be `CONDITIONALS` |
 | finally | A list of `STATEMENTS` that are executed after any matching `CONDITIONAL`. Optional |
 
-### BLOCK
+## BLOCK
 
 A logical group of `Statements`, all the `BLOCK` does is simply execute all its children. Used mostly for easier structure of your input data. Blocks do create a new context, but do not add anything to that context. As such, they can also be used to prevent data from leaking to a higher context.
 
@@ -543,7 +581,7 @@ A logical group of `Statements`, all the `BLOCK` does is simply execute all its 
 | -- | -- |
 | children | A list of `STATEMENTS` |
 
-### LOOP
+## LOOP
 
 Allows `Statements` to be repeated in a controlled manner.
 
@@ -554,7 +592,7 @@ Allows `Statements` to be repeated in a controlled manner.
 | post | A `Statement` to be executed after each loop iteration. Runsin loop context. Optional |
 | children | A list of `Statements` to be run every loop iteration |
 
-### MATH
+## MATH
 
 Allows numeric operations to be performed on two values.
 
@@ -564,7 +602,7 @@ Allows numeric operations to be performed on two values.
 | right | A `Statement` that provides the right-hand side of the equation |
 | operator | One of `MATH_OPERATOR` |
 
-### OBJECT
+## OBJECT
 
 Provides the definition for a standard key/value pair object
 
@@ -572,7 +610,7 @@ Provides the definition for a standard key/value pair object
 | -- | -- |
 | properties | A map where the keys are any valid property key and the values are `Statements` |
 
-### PATH
+## PATH
 
 Provides a way to dive deeper into nested objects and draw out nested properties.
 
@@ -581,7 +619,7 @@ Provides a way to dive deeper into nested objects and draw out nested properties
 | left | A `Statement` providing the start of the path |
 | path | An array of strings indicating the path to follow |
 
-### RETURN
+## RETURN
 
 Provides a way to exit a function at a specific point, returning an optional value. All blocks elements will exit as soon as they detect a RETURN statement has run.
 
@@ -589,7 +627,7 @@ Provides a way to exit a function at a specific point, returning an optional val
 | -- | -- |
 | children | Only the first child is used, should execute to a value |
 
-### CLASS
+## CLASS
 
 Provides a way to declare classes (only static classes are currently supported)
 
@@ -598,7 +636,7 @@ Provides a way to declare classes (only static classes are currently supported)
 | name | The name of the class |
 | children | Should be a BLOCK containing function definitions |
 
-### COMMENT
+## COMMENT
 
 Provides a way to add comments. Note that comments are ignored completely by the `Executor`
 
@@ -606,7 +644,7 @@ Provides a way to add comments. Note that comments are ignored completely by the
 | -- | -- |
 | comment | The text of the comment |
 
-### RAW
+## RAW
 
 Provides a way to inject raw code into the system. Note that the `Executor` will throw if it encounters a RAW block, these are intended for `generator` only.
 
@@ -614,7 +652,7 @@ Provides a way to inject raw code into the system. Note that the `Executor` will
 | -- | -- |
 | code | The raw code to inject |
 
-### LIST
+## LIST
 
 Provides a list of items
 
@@ -622,7 +660,7 @@ Provides a list of items
 | -- | -- |
 | children | List of items in the list |
 
-### LIST_ACCESS
+## LIST_ACCESS
 
 Provides a way to access items at a specific index in a list
 
@@ -630,3 +668,21 @@ Provides a way to access items at a specific index in a list
 | -- | -- |
 | left | The left side of the access, usually a `VARIABLE` or `PATH` |
 | index | Value that eventually resolves to a numeric index |
+
+## COMPARISON_GROUP
+
+Used to group together Statements. These do not need to be `COMPARISON`, but just need to be something that maps to a truthy or falsey value.
+
+| property | description |
+| -- | -- |
+| left | Statement on the left of the operation |
+| right | Statement on the right of the operation |
+| operator | One of COMPARISON_GROUP_OPERATOR |
+
+## NEGATE
+
+Performs a boolean negation on the input statement.
+
+| property | description |
+| -- | -- |
+| child | Statement to negate the value of |
