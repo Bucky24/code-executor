@@ -14,22 +14,35 @@ import {
     VariableStatement,
     ClassValue,
     COMPARISON_GROUP_OPERATOR,
+    LanguageSettings,
 } from "./types";
-import { getValueAsBoolean } from "./utils";
 import { validate } from "./validator";
+
+const DEFAULT_SETTINGS: LanguageSettings = {
+    treatEmptyListAsFalse: false,
+};
 
 export class Executor {
     private context: Context;
     private code: Statement[] | Statement;
     private debugger: CodeDebugger | undefined;
+    private settings: LanguageSettings | undefined;
 
-    constructor(code: Statement[] | Statement, globalContext: Context = { variables: {} }) {
+    constructor(
+        code: Statement[] | Statement,
+        globalContext: Context = { variables: {} },
+        settings: LanguageSettings | undefined = undefined,
+    ) {
         this.context = {
             variables: {},
             parent: globalContext,
         };
         validate(code);
         this.code = code;
+        this.settings = {
+            ...DEFAULT_SETTINGS,
+            ...settings,
+        };
     }
 
     setDebugger(codeDebugger: CodeDebugger) {
@@ -219,11 +232,14 @@ export class Executor {
             const leftValue = this.getValueFor(context, left);
             const rightValue = this.getValueFor(context, right);
 
+            const leftBoolean = this.getValueAsTruthyFalsy(context, left);
+            const rightBoolean = this.getValueAsTruthyFalsy(context, right);
+
             let result = false;
             if (operator === COMPARISON_OPERATOR.EQUAL) {
-                result = leftValue === rightValue;
+                result = leftBoolean === rightBoolean;
             } else if (operator === COMPARISON_OPERATOR.NOT_EQUAL) {
-                result = leftValue !== rightValue;
+                result = leftBoolean !== rightBoolean;
             } else if (operator === COMPARISON_OPERATOR.GREATER_THAN) {
                 if (leftValue === null || rightValue === null) {
                     throw new Error(`Cannot do greater than comparison on null`);
@@ -252,7 +268,7 @@ export class Executor {
             };
         } else if (type === STRUCTURE_TYPE.CONDITIONAL) {
             const condition = await this.executeNode(node.condition, context);
-            const valid = getValueAsBoolean(condition);
+            const valid = this.getValueAsTruthyFalsy(context, condition);
             if (valid) {
                 const childContext = {
                     parent: context,
@@ -280,7 +296,7 @@ export class Executor {
                     // immediately quit the group
                     return result;
                 }
-                if (getValueAsBoolean(result)) {
+                if (this.getValueAsTruthyFalsy(context, result)) {
                     // found one that matched
                     break;
                 }
@@ -332,7 +348,7 @@ export class Executor {
 
             while (true) {
                 const result = await this.executeNode(node.condition, preContext);
-                if (!getValueAsBoolean(result)) {
+                if (!this.getValueAsTruthyFalsy(context, result)) {
                     break;
                 }
 
@@ -507,14 +523,14 @@ export class Executor {
             const right = await this.executeNode(node.right, context);
             const operator = node.operator;
 
-            const leftValue = this.getValueFor(context, left);
-            const rightValue = this.getValueFor(context, right);
+            const leftValue = this.getValueAsTruthyFalsy(context, left);
+            const rightValue = this.getValueAsTruthyFalsy(context, right);
 
             let result: boolean = false;
             if (operator === COMPARISON_GROUP_OPERATOR.AND) {
-                result = (!!leftValue) && (!!rightValue);
+                result = (leftValue) && (rightValue);
             } else if (operator === COMPARISON_GROUP_OPERATOR.OR) {
-                result = (!!leftValue) || (!!rightValue);
+                result = (leftValue) || (rightValue);
             } else {
                 throw new Error(`Unknown comparison group operator ${operator}`);
             }
@@ -522,7 +538,7 @@ export class Executor {
             return { type: VALUE_TYPE.BOOLEAN, value: result };
         } else if (type === STRUCTURE_TYPE.NEGATE) {
             const result = await this.executeNode(node.child, context);
-            const value = await this.getValueFor(context, result);
+            const value = await this.getValueAsTruthyFalsy(context, result);
 
             return { type: VALUE_TYPE.BOOLEAN, value: !value };
         } else {
@@ -588,6 +604,32 @@ export class Executor {
                 return this.getInternalValueFor(context, variable.value);
             default:
                 throw new Error(`Unknow value type ${variable.type}`);
+        }
+    }
+
+    getValueAsTruthyFalsy(context: Context, variable: Value): boolean {
+        const internalValue = this.getInternalValueFor(context, variable);
+
+        switch (internalValue.type) {
+            case VALUE_TYPE.BOOLEAN:
+            case VALUE_TYPE.NUMBER:
+            case VALUE_TYPE.STRING:
+                return internalValue.value as boolean;
+            case VALUE_TYPE.NULL:
+                return false;
+            case VALUE_TYPE.FUNCTION:
+            case VALUE_TYPE.OBJECT:
+                return true;
+            case VALUE_TYPE.LIST:
+                if (this.settings?.treatEmptyListAsFalse) {
+                    return internalValue.items.length > 0;
+                }
+                return true;
+            // internalValueFor should never return these
+            case VALUE_TYPE.RETURN_VALUE:
+            case VALUE_TYPE.VARIABLE:
+            default:
+                throw new Error(`Unexpected value type ${variable.type}`);
         }
     }
 }

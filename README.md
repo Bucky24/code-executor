@@ -204,6 +204,7 @@ The `execute` function is responsible for actually running the code
 | -- | -- | -- |
 | statements | Statement[] | Statements to execute |
 | globalContext | Context | Starting context for the executor. Optional |
+| settings | [LanguageSettings](#language_settings) | Optional settings for how the language should be handled |
 
 ### createContext
 
@@ -465,6 +466,14 @@ The callback function is called with the following data:
 | node | The Statement that the debug is for |
 | debugData | The DebugData that is attached to the node |
 | context | The current execution context |
+
+## LanguageSettings
+
+An object that contains a number of properties (all are optional and have defaults) for how the language should behave. Used by `Executor` only.
+
+| Setting | Default | Description |
+| -- | -- | -- |
+| treatEmptyListAsFalse | false | If true, lists that exist but have no items are treated as "false" for conditionals and comparisons | 
 
 # Types
 

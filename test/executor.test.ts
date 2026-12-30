@@ -1061,6 +1061,28 @@ describe('Executor', () => {
                 expect(result).toStrictEqual({ type: VALUE_TYPE.BOOLEAN, value: true });
             });
         });
+
+        describe('language settings', () => {
+            it('should respect treatEmptyListAsFalse', async () => {
+                const code = [
+                    assign('foo', { type: STRUCTURE_TYPE.LIST, children: [] }),
+                    assign('bar', number(0)),
+                    conditional(variable('foo'), [assign('bar', number(1))]),
+                ];
+
+                let executor = new Executor(code);
+                await executor.execute();
+
+                // first test, conditional should fire
+                expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 1 });
+
+                executor = new Executor(code, undefined, { treatEmptyListAsFalse: true });
+                await executor.execute();
+
+                // second test, conditional should not fire
+                expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 0 });
+            });
+        });
     });
 
     describe('getValueFor', () => {
