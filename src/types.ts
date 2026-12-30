@@ -340,4 +340,5 @@ export type DebugData = ParseContext;
 
 export type LanguageSettings = {
     treatEmptyListAsFalse?: boolean;
+    throwOnBadListIndex?: boolean;
 }

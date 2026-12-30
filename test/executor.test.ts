@@ -940,6 +940,30 @@ describe('Executor', () => {
 
                 expect(executor.getTopLevelContext().variables.baz).toEqual({ type: VALUE_TYPE.NUMBER, value: 5});
             });
+
+            it('should throw on an accessor that is non-numeric', async () => {
+                const code = [
+                    assign('foo', { type: STRUCTURE_TYPE.STRING, value: 'blah' }, true),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST, children: [number(5)] }, true),
+                    assign('baz', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('bar'), index: variable('foo') }),
+                ];
+
+                const executor = new Executor(code);
+
+                await expect(executor.execute()).rejects.toThrow('LIST_ACCESS index expects a NUMBER');
+            });
+
+            it('should throw on an accessor that is not a whole number', async () => {
+                const code = [
+                    assign('foo', number(1.5), true),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST, children: [number(5)] }, true),
+                    assign('baz', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('bar'), index: variable('foo') }),
+                ];
+
+                const executor = new Executor(code);
+
+                await expect(executor.execute()).rejects.toThrow('List index must be a whole number');
+            });
         });
 
         describe('conditional groups', () => {
@@ -1081,6 +1105,38 @@ describe('Executor', () => {
 
                 // second test, conditional should not fire
                 expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 0 });
+            });
+
+            it('should respect throwOnBadListIndex on an empty list', async () => {
+                let code = [
+                    assign('foo', { type: STRUCTURE_TYPE.LIST, children: [number(0)] }),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('foo'), index: number(1)}),
+                ];
+
+                let executor = new Executor(code);
+                await executor.execute();
+
+                // first test, should be no error but give null as the result
+                expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NULL });
+
+                // second test should throw
+                executor = new Executor(code, undefined, { throwOnBadListIndex: true });
+                await expect(executor.execute()).rejects.toThrow('List index out of bounds');
+
+                code = [
+                    assign('foo', { type: STRUCTURE_TYPE.LIST, children: [number(0)] }),
+                    assign('bar', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('foo'), index: number(-1)}),
+                ];
+
+                executor = new Executor(code);
+                await executor.execute();
+
+                // third test, should give null
+                expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NULL });
+
+                // fourth test, should throw
+                executor = new Executor(code, undefined, { throwOnBadListIndex: true });
+                await expect(executor.execute()).rejects.toThrow('List index out of bounds');
             });
         });
     });

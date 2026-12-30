@@ -20,13 +20,14 @@ import { validate } from "./validator";
 
 const DEFAULT_SETTINGS: LanguageSettings = {
     treatEmptyListAsFalse: false,
+    throwOnBadListIndex: false,
 };
 
 export class Executor {
     private context: Context;
     private code: Statement[] | Statement;
     private debugger: CodeDebugger | undefined;
-    private settings: LanguageSettings | undefined;
+    private settings: LanguageSettings;
 
     constructor(
         code: Statement[] | Statement,
@@ -517,7 +518,19 @@ export class Executor {
                 throw new Error(`LIST_ACCESS index expects a NUMBER`);
             }
 
-            return left.items[value.value];
+            if (Math.floor(value.value) !== value.value) {
+                throw new Error(`List index must be a whole number`);
+            }
+
+            if (this.settings.throwOnBadListIndex && (value.value < 0 || value.value >= left.items.length)) {
+                throw new Error(`List index out of bounds`);
+            }
+
+            const item = left.items[value.value];
+            if (!item) {
+                return { type: VALUE_TYPE.NULL };
+            }
+            return item;
         } else if (type === STRUCTURE_TYPE.COMPARISON_GROUP) {
             const left = await this.executeNode(node.left, context);
             const right = await this.executeNode(node.right, context);
