@@ -62,73 +62,75 @@ describe('Executor', () => {
             expect(executor.getTopLevelContext().variables).toEqual({ foo: { type: VALUE_TYPE.STRING, value: "hello" } });
         });
 
-        it('should call a global context function', async () => {
-            const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] };
-            let called = false;
-            const context = Executor.createContext({}, { foo: () => {
-                called = true;
-            }});
-            const executor = new Executor(code, context);
+        describe('function call', () => {
+            it('should call a global context function', async () => {
+                const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] };
+                let called = false;
+                const context = Executor.createContext({}, { foo: () => {
+                    called = true;
+                }});
+                const executor = new Executor(code, context);
 
-            await executor.execute();
-            expect(called).toBe(true);
-        });
-        
-        it('should fail if the function is not found', async () => {
-            const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] };
-            const executor = new Executor(code);
-
-            await expect(async () => await executor.execute()).rejects.toThrow("Variable foo not found");
-        });
-
-        it('should fail to call a function that is not a function', async () => {
-            const code = [
-                { type: STRUCTURE_TYPE.ASSIGNMENT, left: { type: STRUCTURE_TYPE.VARIABLE, name: 'foo'}, right: number(1) },
-                { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] },
-            ];
-            const executor = new Executor(code);
-
-            await expect(async () => await executor.execute()).rejects.toThrow("foo is not a function");
-        });
-
-        it('should pass arguments to the function', async () => {
-            const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [ number(1) ] };
-            let args = null;
-            let calledContext = null;
-            const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
-                args = arg;
-                calledContext = context;
-            }});
-            const executor = new Executor(code, context);
-
-            await executor.execute();
-
-            expect(args).toEqual([{ type: VALUE_TYPE.NUMBER, value: 1 }]);
-            expect(calledContext).toStrictEqual({
-                parent: context,
-                variables: {},
+                await executor.execute();
+                expect(called).toBe(true);
             });
-        });
+            
+            it('should fail if the function is not found', async () => {
+                const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] };
+                const executor = new Executor(code);
 
-        it('should handle return value of raw function', async() => {
-            const code = assign('blar', callFunction(variable('foo'), []));
-            let calledContext: Context | null = null;
-            const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
-                calledContext = context;
-                return {
-                    type: VALUE_TYPE.NUMBER,
-                    value: 6,
-                };
-            }});
-            const executor = new Executor(code, context);
+                await expect(async () => await executor.execute()).rejects.toThrow("Variable foo not found");
+            });
 
-            await executor.execute();
+            it('should fail to call a function that is not a function', async () => {
+                const code = [
+                    { type: STRUCTURE_TYPE.ASSIGNMENT, left: { type: STRUCTURE_TYPE.VARIABLE, name: 'foo'}, right: number(1) },
+                    { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [] },
+                ];
+                const executor = new Executor(code);
 
-            expect((calledContext as unknown as Context).variables).toEqual({
-                blar: {
-                    type: VALUE_TYPE.NUMBER,
-                    value: 6,
-                },
+                await expect(async () => await executor.execute()).rejects.toThrow("foo is not a function");
+            });
+
+            it('should pass arguments to the function', async () => {
+                const code = { type: STRUCTURE_TYPE.FUNCTION_CALL, name: variable('foo'), arguments: [ number(1) ] };
+                let args = null;
+                let calledContext = null;
+                const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
+                    args = arg;
+                    calledContext = context;
+                }});
+                const executor = new Executor(code, context);
+
+                await executor.execute();
+
+                expect(args).toEqual([{ type: VALUE_TYPE.NUMBER, value: 1 }]);
+                expect(calledContext).toStrictEqual({
+                    parent: context,
+                    variables: {},
+                });
+            });
+
+            it('should handle return value of raw function', async() => {
+                const code = assign('blar', callFunction(variable('foo'), []));
+                let calledContext: Context | null = null;
+                const context = Executor.createContext({}, { foo: (arg: unknown, context: Context) => {
+                    calledContext = context;
+                    return {
+                        type: VALUE_TYPE.NUMBER,
+                        value: 6,
+                    };
+                }});
+                const executor = new Executor(code, context);
+
+                await executor.execute();
+
+                expect((calledContext as unknown as Context).variables).toEqual({
+                    blar: {
+                        type: VALUE_TYPE.NUMBER,
+                        value: 6,
+                    },
+                });
             });
         });
 
@@ -1107,7 +1109,7 @@ describe('Executor', () => {
                 expect(executor.getTopLevelContext().variables.bar).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 0 });
             });
 
-            it('should respect throwOnBadListIndex on an empty list', async () => {
+            it('should respect throwOnBadListIndex', async () => {
                 let code = [
                     assign('foo', { type: STRUCTURE_TYPE.LIST, children: [number(0)] }),
                     assign('bar', { type: STRUCTURE_TYPE.LIST_ACCESS, left: variable('foo'), index: number(1)}),
@@ -1137,6 +1139,40 @@ describe('Executor', () => {
                 // fourth test, should throw
                 executor = new Executor(code, undefined, { throwOnBadListIndex: true });
                 await expect(executor.execute()).rejects.toThrow('List index out of bounds');
+            });
+
+            it('should respect enforceFunctionParamCount', async () => {
+                let code = [
+                    createFunction('foo', [variable('bar')], []),
+                    callFunction(variable('foo'), []),
+                ];
+                let executor = new Executor(code);
+                // first test, should be no error
+                await expect(executor.execute()).resolves.not.toThrow();
+
+                code = [
+                    createFunction('foo', [variable('bar')], []),
+                    callFunction(variable('foo'), []),
+                ];
+                executor = new Executor(code, undefined, { enforceFunctionParamCount: true });
+                // second test, should error
+                await expect(executor.execute()).rejects.toThrow('Function foo expects 1 arguments, but received 0');
+
+                code = [
+                    createFunction('foo', [variable('bar')], []),
+                    callFunction(variable('foo'), [number(5), number(5)]),
+                ];
+                executor = new Executor(code);
+                // third test, should be no error
+                await expect(executor.execute()).resolves.not.toThrow();
+
+                code = [
+                    createFunction('foo', [variable('bar')], []),
+                    callFunction(variable('foo'), [number(5), number(5)]),
+                ];
+                executor = new Executor(code, undefined, { enforceFunctionParamCount: true });
+                // fourth test, should error
+                await expect(executor.execute()).rejects.toThrow('Function foo expects 1 arguments, but received 2');
             });
         });
     });

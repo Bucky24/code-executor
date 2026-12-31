@@ -475,6 +475,7 @@ An object that contains a number of properties (all are optional and have defaul
 | -- | -- | -- |
 | treatEmptyListAsFalse | false | If true, lists that exist but have no items are treated as "false" for conditionals and comparisons | 
 | throwOnBadListIndex | false | If true, throws an error when list index is out of bounds (instead of returning null which is the default behavior) |
+| enforceFunctionParamCount | false | If true, throws an error when a function is called with more or less arguments than it expects (only affects compiled functions) |
 
 # Types
 

@@ -21,6 +21,7 @@ import { validate } from "./validator";
 const DEFAULT_SETTINGS: LanguageSettings = {
     treatEmptyListAsFalse: false,
     throwOnBadListIndex: false,
+    enforceFunctionParamCount: false,
 };
 
 export class Executor {
@@ -191,6 +192,10 @@ export class Executor {
             } else {
                 const compiledFuncData = funcData as CompiledFunctionValue;
                 const paramData: Record<string, Value> = {};
+                
+                if (this.settings.enforceFunctionParamCount && functionArguments.length !== compiledFuncData.parameters.length) {
+                    throw new Error(`Function ${compiledFuncData.name} expects ${compiledFuncData.parameters.length} arguments, but received ${functionArguments.length}`);
+                }
                 for (let i = 0; i < compiledFuncData.parameters.length; i++) {
                     const paramName = await this.executeNode(compiledFuncData.parameters[i], context);
                     if (paramName.type !== VALUE_TYPE.VARIABLE) {
