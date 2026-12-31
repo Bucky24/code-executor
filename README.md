@@ -697,3 +697,13 @@ Performs a boolean negation on the input statement.
 | property | description |
 | -- | -- |
 | child | Statement to negate the value of |
+
+## FOR_OF
+
+Similar to a loop, but loops over a `List`. Creates a variable in loop scope with the value of the list for the current iteration.
+
+| property | description |
+| -- | -- |
+| input | Value, will throw if not a `List`. This is the data to iterate over. |
+| variable | `VARIABLE`. This will not actually look up a variable by this name, but will create a new variable using this name in the loop context. |
+| children | Statement[], children to run over. These children will have access to the loop context. |

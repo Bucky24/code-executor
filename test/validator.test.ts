@@ -205,5 +205,21 @@ describe('validator', () => {
 
             expect(() => validate({type: STRUCTURE_TYPE.NEGATE, child: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement })).toThrow('top.child: Missing the following properties: name');
         });
+
+        it('should validate for_of', () => {
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), input: variable('foo'), children: [variable('foo')]})).not.toThrow();
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, input: variable('foo'), children: [variable('foo')]} as unknown as Statement)).toThrow('top: Missing the following properties: variable');
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), children: [variable('foo')]} as unknown as Statement)).toThrow('top: Missing the following properties: input');
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), input: variable('foo')} as unknown as Statement)).toThrow('top: Missing the following properties: children');
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement, input: variable('foo'), children: [variable('foo')]})).toThrow('top.variable: Missing the following properties: name');
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), input: { type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement, children: [variable('foo')]})).toThrow('top.input: Missing the following properties: name');
+
+            expect(() => validate({type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), input: variable('foo'), children: [{ type: STRUCTURE_TYPE.VARIABLE } as unknown as Statement]})).toThrow('top.children.variable(0): Missing the following properties: name');
+        });
     });
 });

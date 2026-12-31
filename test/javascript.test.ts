@@ -569,5 +569,23 @@ describe('JavaScript Generation', () => {
         expect(codeString).toBe('!(bar);');
       });
     });
+
+    describe('for of', () => {
+      it('should handle a for of loop', async () => {
+        const code = [{ type: STRUCTURE_TYPE.FOR_OF, variable: variable('foo'), input: variable('bar'), children: [assign('baz', number(5))]}];
+        
+        await generate(LANG.JAVASCRIPT, code, {}, 'path');
+    
+        const codeString = getCode();
+      
+        expect(codeString).toBe('for (let foo of bar) {\n\tlet baz = 5;\n};');
+      });
+
+      it('should throw error if bad variable given', async () => {
+        const code = [{ type: STRUCTURE_TYPE.FOR_OF, variable: number(5), input: variable('bar'), children: [assign('baz', number(5))]}];
+        
+        await expect(generate(LANG.JAVASCRIPT, code, {}, 'path')).rejects.toThrow('Variable for FOR_OF should be a variable, got number');
+      });
+    })
   });
 });

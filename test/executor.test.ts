@@ -1088,6 +1088,82 @@ describe('Executor', () => {
             });
         });
 
+        describe('for of', () => {
+            it('should error if a non-list is given', async () => {
+                const code = [
+                    assign('foo', number(5)),
+                    {
+                        type: STRUCTURE_TYPE.FOR_OF,
+                        input: variable('foo'),
+                        variable: variable('bar'),
+                        children: []
+                    },
+                ];
+
+                const executor = new Executor(code);
+
+                await expect(executor.execute()).rejects.toThrow('Expected list in FOR_OF, got number');
+            });
+
+            it('should error if a non-variable is given', async () => {
+                const code = [
+                    assign('list', { type: STRUCTURE_TYPE.LIST, children: [number(2), number(4)]}),
+                    {
+                        type: STRUCTURE_TYPE.FOR_OF,
+                        input: variable('list'),
+                        variable: number(5),
+                        children: []
+                    },
+                ];
+
+                const executor = new Executor(code);
+
+                await expect(executor.execute()).rejects.toThrow('Expected variable name for "variable" in FOR_OF, got number');
+            });
+
+            it('should only run as many times as there are items in the list', async () => {
+                const code = [
+                    assign('count', number(0)),
+                    assign('list', { type: STRUCTURE_TYPE.LIST, children: [number(2), number(4)]}),
+                    {
+                        type: STRUCTURE_TYPE.FOR_OF,
+                        input: variable('list'),
+                        variable: variable('foo'),
+                        children: [
+                            assign('count', math(variable('count'), number(1), MATH_OPERATOR.ADD)),
+                        ],
+                    },
+                ];
+
+                const executor = new Executor(code);
+
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.count).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 2});
+            });
+
+            it('should make the item available to the context', async () => {
+                const code = [
+                    assign('sum', number(0)),
+                    assign('list', { type: STRUCTURE_TYPE.LIST, children: [number(2), number(4)]}),
+                    {
+                        type: STRUCTURE_TYPE.FOR_OF,
+                        input: variable('list'),
+                        variable: variable('foo'),
+                        children: [
+                            assign('sum', math(variable('sum'), variable('foo'), MATH_OPERATOR.ADD)),
+                        ],
+                    },
+                ];
+
+                const executor = new Executor(code);
+
+                await executor.execute();
+
+                expect(executor.getTopLevelContext().variables.sum).toStrictEqual({ type: VALUE_TYPE.NUMBER, value: 6});
+            });
+        });
+
         describe('language settings', () => {
             it('should respect treatEmptyListAsFalse', async () => {
                 const code = [

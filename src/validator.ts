@@ -118,6 +118,11 @@ export function validate(structure: Statement[] | Statement, path = ['top']) {
         } else if (type === STRUCTURE_TYPE.NEGATE) {
             checkForKeys(structure, ['child']);
             validate(structure.child, [...path, 'child']);
+        } else if (type === STRUCTURE_TYPE.FOR_OF) {
+            checkForKeys(structure, ['input', 'variable', 'children']);
+            validate(structure.input, [...path, 'input']);
+            validate(structure.variable, [...path, 'variable']);
+            validate(structure.children, [...path, 'children']);
         } else {
             throw new Error(`Unknown structure type: ${type as string}`);
         }

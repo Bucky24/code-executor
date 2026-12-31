@@ -4,6 +4,7 @@ import {
   MATH_OPERATOR,
   Statement,
   COMPARISON_GROUP_OPERATOR,
+  VALUE_TYPE,
 } from "../types";
 import { Generator, GeneratorContext } from "./generator";
 
@@ -227,6 +228,14 @@ export class JavascriptGenerator extends Generator {
       return `(${left}) ${operator} (${right})`;
     } else if (type === STRUCTURE_TYPE.NEGATE) {
       return `!(${JavascriptGenerator.processStatement(statement.child, 0, context)})`;
+    } else if (type === STRUCTURE_TYPE.FOR_OF) {
+      const input = JavascriptGenerator.processStatement(statement.input, 0, context);
+      if (statement.variable.type !== STRUCTURE_TYPE.VARIABLE) {
+        throw new Error(`Variable for FOR_OF should be a variable, got ${statement.variable.type}`);
+      }
+      const varName = JavascriptGenerator.processStatement(statement.variable, 0, context);
+
+      return `for (let ${varName} of ${input}) {\n${JavascriptGenerator.processStatements(statement.children, indent + 1, context)}\n}`;
     } else {
       console.log(statement);
       throw new Error(`Unexpected structure type ${type as string}`);

@@ -22,6 +22,7 @@ export const STRUCTURE_TYPE = {
     LIST: "list",
     LIST_ACCESS: "list_access",
     NEGATE: "negate",
+    FOR_OF: "for_of",
 } as const;
 
 export type StructureType = (typeof STRUCTURE_TYPE)[keyof typeof STRUCTURE_TYPE];
@@ -298,6 +299,13 @@ export interface NegateStatement extends BaseStatement {
     child: Statement;
 }
 
+export interface ForOfStatement extends BaseStatement {
+    type: typeof STRUCTURE_TYPE.FOR_OF;
+    input: Statement;
+    variable: Statement;
+    children: Statement[];
+}
+
 export type Statement = 
     | AssignmentStatement
     | VariableStatement
@@ -322,6 +330,7 @@ export type Statement =
     | NoopStatement
     | ComparisonGroupStatement
     | NegateStatement
+    | ForOfStatement
 ;
 
 export type StatementWithDebug = Statement & { __debug: DebugData};

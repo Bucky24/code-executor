@@ -559,7 +559,43 @@ export class Executor {
             const value = await this.getValueAsTruthyFalsy(context, result);
 
             return { type: VALUE_TYPE.BOOLEAN, value: !value };
-        } else {
+        } else if (type === STRUCTURE_TYPE.FOR_OF) {
+            const preContext = {
+                parent: context,
+                variables: {},
+            };
+
+            const inputNode = await this.executeNode(node.input, context);
+            const input = this.getInternalValueFor(context, inputNode);
+
+            if (input.type !== VALUE_TYPE.LIST) {
+                throw new Error(`Expected list in FOR_OF, got ${input.type}`);
+            }
+
+            const variableNode = await this.executeNode(node.variable, context);
+            if (variableNode.type !== VALUE_TYPE.VARIABLE) {
+                throw new Error(`Expected variable name for "variable" in FOR_OF, got ${variableNode.type}`);
+            }
+
+            const variable = await variableNode.value;
+
+            for (const item of input.items) {
+                // in this case we create the "loop" variable each time.
+                const childContext = {
+                    parent: preContext,
+                    variables: {
+                        [variable]: item,
+                    },
+                };
+
+                for (const child of node.children) {
+                    const result = await this.executeNode(child, childContext);
+                    if (result?.type === VALUE_TYPE.RETURN_VALUE) {
+                        return result;
+                    }
+                }
+            }
+        }  else {
             throw new Error(`Unknown node type: ${type as string}`);
         }
 
